@@ -78,7 +78,9 @@ class FakeQueue implements ConsultationQueueRepository {
   Future<ConsultationDetail> reject(String key) async {
     rejects++;
     if (actionFailure != null) throw actionFailure!;
-    state = fixtures.detail(ConsultationStatus.rejected);
+    state = held == null
+        ? fixtures.detail(ConsultationStatus.rejected)
+        : await held!.future;
     records = [];
     return state;
   }
@@ -295,6 +297,18 @@ void main() {
     expect(repo.rejects, 1);
     expect(c.items, isEmpty);
     expect(c.accepted, isEmpty);
+  });
+  test('decline hides a targeted request before the server responds', () async {
+    final repo = FakeQueue()..held = Completer();
+    final c = ConsultationQueueController(repo);
+    addTearDown(c.dispose);
+    await c.refresh();
+    expect(c.items, hasLength(1));
+    final action = c.decide(id, accept: false);
+    expect(c.items, isEmpty);
+    repo.held!.complete(fixtures.detail(ConsultationStatus.rejected));
+    await action;
+    expect(c.items, isEmpty);
   });
   for (final status in [
     ConsultationStatus.cancelled,

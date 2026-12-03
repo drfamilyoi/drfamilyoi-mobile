@@ -189,6 +189,41 @@ class SupabaseConsultationAttachments implements ConsultationAttachmentStore {
 /// Đổi được trong test.
 ConsultationAttachmentStore consultationAttachments = SupabaseConsultationAttachments();
 
+/// A checkout cannot reuse an attachment already linked to an earlier request or payment.
+Future<List<String>> copyConsultationAttachmentsForRetry(List<String> ids) async {
+  final uid = Backend.uid;
+  if (uid == null) throw const ConsultationFailure(401, 0);
+  try {
+    final table = Backend.db.from('consultation_attachments');
+    final originals = await table
+        .select('id,storage_path,file_name,mime_type,size_bytes')
+        .eq('owner_id', uid)
+        .inFilter('id', ids);
+    final byId = {for (final file in originals) file['id']: file};
+    final copies = <String>[];
+    final bucket = Backend.db.storage.from(attachmentBucket);
+    if (!ids.every(byId.containsKey)) throw const ConsultationFailure(0, 4301);
+    for (final id in ids) {
+      final file = byId[id]!;
+      final copyId = newAttachmentId();
+      final name = safeAttachmentName(file['file_name'] as String);
+      final path = '$uid/$copyId/$name';
+      await bucket.copy(file['storage_path'] as String, path);
+      await table.insert({
+        'id': copyId,
+        'storage_path': path,
+        'file_name': name,
+        'mime_type': file['mime_type'],
+        'size_bytes': file['size_bytes'],
+      });
+      copies.add(copyId);
+    }
+    return copies;
+  } catch (_) {
+    throw const ConsultationFailure(0, 4301);
+  }
+}
+
 /// Clears cached signed URLs on logout or account switch.
 void clearConsultationAttachmentCache() {
   final store = consultationAttachments;

@@ -81,7 +81,8 @@ class ConsultationCheckoutApi {
   /// [pharmacistId] null (130) = tìm nhanh trả phí: trả xong, mọi dược sĩ đang trực thấy yêu cầu.
   Future<ConsultationCheckout> checkout(
       {String? pharmacistId, required String topic, String? note, String? startsAt, required String gateway,
-      int? priceVersion, bool autoVoice = false, String? attemptId, bool quick = false}) async {
+      int? priceVersion, bool autoVoice = false, String? attemptId, bool quick = false,
+      String? previousQuickSearchId}) async {
     final j = await _send('POST', '/api/v1/consultations/checkout', {
       'pharmacistId': ?pharmacistId,
       'topic': topic.trim(),
@@ -93,6 +94,7 @@ class ConsultationCheckoutApi {
       if (autoVoice) 'autoVoice': true,
       // DFOI-492 (168): "Tư vấn ngay" — không ai nhận trong 60 giây thì chuyển sang dược sĩ giá ≤ số đã trả.
       if (quick) 'quick': true,
+      'previousQuickSearchId': ?previousQuickSearchId,
     });
     if (j['code'] != 0) throw ConsultationFailure(500, (j['code'] as num?)?.toInt() ?? 0);
     return ConsultationCheckout.fromJson(j['data'] as Map<String, dynamic>);
@@ -104,9 +106,9 @@ class ConsultationCheckoutApi {
     return ConsultationQuote.fromJson(json['data'] as Map<String, dynamic>);
   }
 
-  Future<ConsultationQuote> paidFallbackQuote() async {
+  Future<ConsultationQuote> paidFallbackQuote({String? previousQuickSearchId}) async {
     final json = await _send('GET', '/api/v1/consultations/quote', null,
-        query: {'paidOnly': 'true'});
+        query: {'paidOnly': 'true', 'previousQuickSearchId': ?previousQuickSearchId});
     final quote = ConsultationQuote.fromJson(json['data'] as Map<String, dynamic>);
     if (quote.fee.feeVnd <= 0) throw const ConsultationFailure(409, 4004);
     return quote;

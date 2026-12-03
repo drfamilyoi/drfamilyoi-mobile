@@ -1,4 +1,5 @@
 // DFOI-376: ghép nhanh bằng lượt — nút trên hub, màn chờ 3 phút, hộp "Gọi theo gói" của p15, lịch sử "Trừ 1 lượt".
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
@@ -49,6 +50,8 @@ class FakePlanCalls implements PlanCallApi {
   final details = <PlanCallRequest>[];
   PlanCallRequest cancelled = req(PlanCallStatus.cancelled);
   List<PlanCallPendingItem> items = [];
+  Completer<List<PlanCallPendingItem>>? pendingRead;
+  Completer<void>? rejectWrite;
   Object acceptResult = const PlanCallAcceptance(sessionId: 's1');
   final calls = <String>[];
   String? lastPharmacistId;
@@ -80,6 +83,7 @@ class FakePlanCalls implements PlanCallApi {
   @override
   Future<List<PlanCallPendingItem>> pending() async {
     calls.add('pending');
+    if (pendingRead case final read?) return read.future;
     return items;
   }
 
@@ -94,6 +98,7 @@ class FakePlanCalls implements PlanCallApi {
   @override
   Future<void> reject(String id) async {
     calls.add('reject $id');
+    await rejectWrite?.future;
   }
 }
 
@@ -154,6 +159,7 @@ Future<void> openHub(
   PlanCallCooldown? cooldown,
   bool visible = true,
   String quickMatchPharmacistId = f.pharmacist,
+  int Function()? quoteFee,
 }) async {
   // The v2 pharmacist card is taller; give the hub room so the action row is on screen.
   t.view.physicalSize = const Size(800, 1600);
@@ -178,7 +184,7 @@ Future<void> openHub(
             'data': {
               'pharmacistId': request.url.queryParameters['pharmacistId'] ?? quickMatchPharmacistId,
               'pharmacistName': 'DS Hoàng Mai',
-              'feeVnd': 45000,
+              'feeVnd': quoteFee?.call() ?? 45000,
               'priceVersion': 1,
             },
           }), 200, headers: {'content-type': 'application/json; charset=utf-8'})),
@@ -579,6 +585,36 @@ void main() {
       expect(find.byKey(const ValueKey('plan-a')), findsNothing);
       expect(find.byKey(const ValueKey('plan-b')), findsOneWidget);
       expect(api.calls, contains('reject a'));
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a slow poll cannot restore a declined request', (t) async {
+      final api = FakePlanCalls()..items = [a, b];
+      await pump(t, api);
+      await t.tap(find.byKey(const ValueKey('plan-detail-a')));
+      await t.pumpAndSettle();
+
+      final stale = api.pendingRead = Completer<List<PlanCallPendingItem>>();
+      await t.pump(const Duration(seconds: 5));
+      expect(api.calls.where((call) => call == 'pending'), hasLength(2));
+
+      final rejection = api.rejectWrite = Completer<void>();
+      await t.tap(find.byKey(const ValueKey('plan-reject-a')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('plan-a')), findsNothing);
+
+      rejection.complete();
+      await t.pump();
+      api.pendingRead = null;
+      stale.complete([a, b]);
+      await t.pump();
+      expect(find.byKey(const ValueKey('plan-a')), findsNothing);
+      expect(find.byKey(const ValueKey('plan-b')), findsOneWidget);
+
+      api.items = [b];
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(find.byKey(const ValueKey('plan-a')), findsNothing);
       await t.pumpWidget(const SizedBox());
     });
 

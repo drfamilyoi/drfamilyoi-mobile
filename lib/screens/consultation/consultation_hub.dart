@@ -50,6 +50,8 @@ class ConsultationRequestDraft {
       );
 }
 
+typedef _QuickSearchInput = ({PlanRequestNote note, ConsultationFee fee, bool autoVoice, bool paid});
+
 /// Recovery entry for 298. Caller retains an account-scoped controller (including
 /// uncertainCreate), performs fresh eligibility authorization, and owns navigation.
 /// Opening/dismissing never submits. Result is the id of the session created by a PAID checkout (DFOI-308):
@@ -229,6 +231,7 @@ class _HubState extends State<S31ConsultationDirectory>
   // Yêu cầu dùng lượt đang chờ ở nền (bấm back ở màn chờ): hỏi mỗi 5 giây — giữ yêu cầu còn sống (112: máy chủ
   // đóng yêu cầu 60 giây sau lần hỏi cuối) và mở phiên ngay khi có dược sĩ nhận, dù đang ở tab nào.
   String? _bgRequest, _bgPharmacistId, _bgPharmacistName;
+  _QuickSearchInput? _bgQuickSearchInput;
   // DFOI-445: yêu cầu đang chờ là tư vấn miễn phí gửi chung hay yêu cầu khác — chỉ nút cùng loại hiện "Đang chờ".
   bool _bgFree = false;
   Timer? _bgPoll;
@@ -237,10 +240,20 @@ class _HubState extends State<S31ConsultationDirectory>
   String? _quoteDirectoryKey;
 
   ConsultationCheckoutApi get _checkoutApi => widget.checkout ?? consultationCheckoutApi;
-  Future<ConsultationQuote> _readQuote(String? id, {bool paidOnly = false}) =>
+  Future<ConsultationQuote> _readQuote(String? id, {bool paidOnly = false, String? previousQuickSearchId}) =>
       paidOnly
-          ? _checkoutApi.paidFallbackQuote()
+          ? _checkoutApi.paidFallbackQuote(previousQuickSearchId: previousQuickSearchId)
           : widget.quotes?.call(id) ?? _checkoutApi.quote(pharmacistId: id);
+
+  Future<bool> _hasPaidFallback(String requestId) async {
+    try {
+      await _readQuote(null, paidOnly: true, previousQuickSearchId: requestId);
+      return true;
+    } on ConsultationFailure catch (error) {
+      if (error.status == 409 && error.code == 4004) return false;
+      rethrow;
+    }
+  }
 
   Future<void> _cardConsult(ConsultationPharmacist pharmacist, {required bool autoVoice}) =>
       (pharmacist.fee?.feeVnd ?? 0) > 0 && !_hasCalls && _bgRequest == null
@@ -263,9 +276,13 @@ class _HubState extends State<S31ConsultationDirectory>
     }
   }
 
-  void _startBackground(String id, String? pharmacistId, String? pharmacistName, {bool free = false}) {
+  void _startBackground(String id, String? pharmacistId, String? pharmacistName, {
+    bool free = false,
+    _QuickSearchInput? quickSearchInput,
+  }) {
     _bgPoll?.cancel();
     _bgRequest = id;
+    _bgQuickSearchInput = quickSearchInput;
     _bgFree = free;
     _bgPharmacistId = pharmacistId;
     _bgPharmacistName = pharmacistName;
@@ -277,6 +294,7 @@ class _HubState extends State<S31ConsultationDirectory>
     _bgPoll?.cancel();
     _bgPoll = null;
     _bgRequest = null;
+    _bgQuickSearchInput = null;
     if (mounted) setState(() {});
   }
 
@@ -357,6 +375,7 @@ class _HubState extends State<S31ConsultationDirectory>
     _bgPoll?.cancel();
     _bgPoll = null;
     _bgRequest = null;
+    _bgQuickSearchInput = null;
     controller.removeListener(_changed);
     controller.dispose();
     _createController();
@@ -681,6 +700,8 @@ class _HubState extends State<S31ConsultationDirectory>
     ConsultationPharmacist? pharmacist,
     bool autoVoice = false,
     bool paidOnly = false,
+    _QuickSearchInput? retry,
+    String? previousQuickSearchId,
   }) async {
     if (_opening || controller.submitting || controller.uncertainCreate) return;
     if (_bgRequest != null) {
@@ -693,14 +714,17 @@ class _HubState extends State<S31ConsultationDirectory>
     final quick = pharmacist == null;
     final draftKey = 'instant:${pharmacist?.id ?? '*'}';
     String? sessionId;
+    String? exhaustedFreeId;
     bool paidSession = false;
+    _QuickSearchInput? submitted;
+    void rememberExhaustedSearch(String id) => exhaustedFreeId = id;
     try {
-      var quote = await _readQuote(pharmacist?.id, paidOnly: paidOnly);
+      var quote = await _readQuote(pharmacist?.id, paidOnly: paidOnly, previousQuickSearchId: previousQuickSearchId);
       if (!mounted || !ownsTicket(ticket)) return;
       if (quick && quote.fee.feeVnd > 0 && _trial == null) await _readTrial();
       if (!mounted || !ownsTicket(ticket)) return;
       final paid = quote.fee.feeVnd > 0 && !_hasCalls;
-      final note = await showPlanRequestSheet(
+      var note = retry?.note ?? await showPlanRequestSheet(
         context,
         account: currentAccountId,
         pharmacistName: quick ? null : quote.pharmacistName,
@@ -715,17 +739,36 @@ class _HubState extends State<S31ConsultationDirectory>
         },
         uploads: widget.planUploads?.call(),
       );
-      if (note == null || !ownsTicket(ticket)) return;
-      final updated = await _readQuote(quick ? null : quote.pharmacistId, paidOnly: paidOnly);
-      if (!mounted || !ownsTicket(ticket)) return;
-      if (quote.fee.feeVnd != updated.fee.feeVnd &&
-          !await _confirmPriceChange(quote.fee, updated.fee)) {
-        return;
+      if (note == null || !mounted || !ownsTicket(ticket)) return;
+      final previousFee = retry?.fee ?? quote.fee;
+      if (retry == null) {
+        quote = await _readQuote(quick ? null : quote.pharmacistId,
+            paidOnly: paidOnly, previousQuickSearchId: previousQuickSearchId);
       }
+      final freeToPaid = quick && previousFee.feeVnd == 0 && quote.fee.feeVnd > 0;
+      if (freeToPaid && mounted && ownsTicket(ticket)) await _readTrial();
       if (!mounted || !ownsTicket(ticket)) return;
-      quote = updated;
 
-      if (quote.fee.feeVnd > 0 && !_hasCalls) {
+      final needsPayment = quote.fee.feeVnd > 0 && !_hasCalls;
+      final confirmPrice = retry == null
+          ? previousFee.feeVnd != quote.fee.feeVnd
+          : quote.fee.feeVnd > previousFee.feeVnd;
+      if (confirmPrice) {
+        final confirmed = freeToPaid
+            ? await _confirmPaidFallback(quote.fee, needsPayment: needsPayment)
+            : await _confirmPriceChange(previousFee, quote.fee);
+        if (!confirmed || !mounted || !ownsTicket(ticket)) return;
+      }
+
+      if (retry != null && (retry.paid || needsPayment) && note.attachmentIds.isNotEmpty) {
+        final ids = await copyConsultationAttachmentsForRetry(note.attachmentIds);
+        if (!mounted || !ownsTicket(ticket)) return;
+        note = PlanRequestNote(topic: note.topic, note: note.note, attachmentIds: ids);
+      }
+      final requestNote = note;
+      submitted = (note: requestNote, fee: quote.fee, autoVoice: autoVoice, paid: needsPayment);
+
+      if (needsPayment) {
         final payment = await Navigator.of(context).push<ConsultationPaid>(
           ConnectedMaterialPageRoute(
             offlineMessage: 'Kết nối Internet để thanh toán hoặc kiểm tra giao dịch.',
@@ -736,9 +779,10 @@ class _HubState extends State<S31ConsultationDirectory>
               fee: quote.fee,
               autoVoice: autoVoice,
               quick: quick,
-              topic: note.topic,
-              note: note.note,
-              attachmentIds: note.attachmentIds,
+              previousQuickSearchId: previousQuickSearchId,
+              topic: requestNote.topic,
+              note: requestNote.note,
+              attachmentIds: requestNote.attachmentIds,
             ),
           ),
         );
@@ -746,15 +790,21 @@ class _HubState extends State<S31ConsultationDirectory>
         paidSession = sessionId != null;
         if (payment?.planRequestId case final requestId? when mounted && ownsTicket(ticket)) {
           // Tìm nhanh trả phí theo báo giá: yêu cầu đã mở, chờ ở màn chờ như yêu cầu dùng lượt.
-          sessionId = await _waitPaidQuick(requestId, quote.pharmacistId);
+          sessionId = await _waitPaidQuick(requestId, quote.pharmacistId, submitted);
         }
         if (payment?.freeQuote case final freeFee?) {
           if (!mounted || !ownsTicket(ticket)) return;
+          submitted = (note: requestNote, fee: freeFee, autoVoice: autoVoice, paid: false);
           sessionId = await _waitForQuote(
-            ConsultationQuote(quote.pharmacistId, quote.pharmacistName, freeFee), note, autoVoice, quick: quick);
+            ConsultationQuote(quote.pharmacistId, quote.pharmacistName, freeFee), requestNote, autoVoice,
+            quick: quick, previousQuickSearchId: previousQuickSearchId, onPaidFallback: rememberExhaustedSearch,
+          );
         }
       } else {
-        sessionId = await _waitForQuote(quote, note, autoVoice, quick: quick);
+        sessionId = await _waitForQuote(
+          quote, requestNote, autoVoice, quick: quick,
+          previousQuickSearchId: previousQuickSearchId, onPaidFallback: rememberExhaustedSearch,
+        );
       }
     } on ConsultationFailure catch (error) {
       if (ownsTicket(ticket)) setState(() => _openError = error.message);
@@ -763,12 +813,14 @@ class _HubState extends State<S31ConsultationDirectory>
     }
     if (!mounted || !ownsTicket(ticket)) return;
     if (sessionId == planWaitRequote || sessionId == planWaitPaidRequote) {
-      // Hết dược sĩ phù hợp: báo giá lại (người kế tiếp, có thể giá khác) — bảng yêu cầu hiện lại giá trước khi gửi.
       _returnedToHub();
-      await _consultNow(autoVoice: autoVoice, paidOnly: sessionId == planWaitPaidRequote);
+      await _consultNow(
+        autoVoice: autoVoice, paidOnly: sessionId == planWaitPaidRequote,
+        retry: submitted, previousQuickSearchId: exhaustedFreeId,
+      );
       return;
     }
-    if (sessionId == planWaitBookInstead) {
+    if (sessionId == planWaitBookInstead || sessionId == planWaitBookAfterSearch) {
       _returnedToHub();
       await _bookInstead(pharmacist?.id, pharmacist?.name);
     } else if (sessionId != null) {
@@ -784,7 +836,7 @@ class _HubState extends State<S31ConsultationDirectory>
     if (ownsTicket(ticket)) await _readTrial();
   }
 
-  Future<String?> _waitPaidQuick(String requestId, String pharmacistId) {
+  Future<String?> _waitPaidQuick(String requestId, String pharmacistId, _QuickSearchInput input) {
     final api = widget.planCalls ?? planCallApi;
     return Navigator.of(context).push<String>(
       ConnectedMaterialPageRoute(
@@ -796,7 +848,7 @@ class _HubState extends State<S31ConsultationDirectory>
           resumeRequestId: requestId,
           paid: true,
           quick: true,
-          onBackground: (id) => _startBackground(id, null, null),
+          onBackground: (id) => _startBackground(id, null, null, quickSearchInput: input),
           account: currentAccountId,
           cooldown: widget.planCooldown ?? planCallCooldown,
         ),
@@ -804,7 +856,11 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  Future<String?> _waitForQuote(ConsultationQuote quote, PlanRequestNote note, bool autoVoice, {bool quick = false}) {
+  Future<String?> _waitForQuote(ConsultationQuote quote, PlanRequestNote note, bool autoVoice, {
+    bool quick = false,
+    String? previousQuickSearchId,
+    ValueChanged<String>? onPaidFallback,
+  }) {
     final version = quote.fee.priceVersion;
     if (version == null) throw const ConsultationFailure(502, 4008);
     final api = widget.planCalls ?? planCallApi;
@@ -821,10 +877,14 @@ class _HubState extends State<S31ConsultationDirectory>
           autoVoice: autoVoice,
           createRequest: api is HttpPlanCallApi
               ? () => api.createQuoted(
-                  pharmacistId: id, priceVersion: version, autoVoice: autoVoice, note: note, quick: quick)
+                  pharmacistId: id, priceVersion: version, autoVoice: autoVoice, note: note,
+                  quick: quick, previousQuickSearchId: previousQuickSearchId)
               : null,
           quick: quick,
-          onBackground: (requestId) => _startBackground(requestId, id, name),
+          hasPaidFallback: _hasPaidFallback,
+          onPaidFallback: onPaidFallback,
+          onBackground: (requestId) => _startBackground(requestId, id, name,
+            quickSearchInput: quick ? (note: note, fee: quote.fee, autoVoice: autoVoice, paid: false) : null),
           account: currentAccountId,
           cooldown: widget.planCooldown ?? planCallCooldown,
         ),
@@ -841,6 +901,28 @@ class _HubState extends State<S31ConsultationDirectory>
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Huỷ')),
             FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Tiếp tục')),
+          ],
+        ),
+      ) == true;
+
+  Future<bool> _confirmPaidFallback(ConsultationFee fee, {required bool needsPayment}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Chưa tìm được dược sĩ miễn phí'),
+          content: Text(
+            needsPayment
+                ? 'Có dược sĩ đang trực với phí tư vấn ${vnd(fee.feeVnd)}. '
+                    'Bạn có thể xem thông tin thanh toán trước khi quyết định.'
+                : 'Có dược sĩ đang trực nhận tư vấn bằng lượt trong gói. '
+                    'Bạn chỉ dùng 1 lượt khi dược sĩ nhận yêu cầu.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(needsPayment ? 'Xem thanh toán' : 'Tiếp tục bằng 1 lượt'),
+            ),
           ],
         ),
       ) == true;
@@ -2193,6 +2275,7 @@ class _HubState extends State<S31ConsultationDirectory>
     }
     // Đang có yêu cầu chờ ở nền: mở lại đúng yêu cầu đó, không hỏi chủ đề lại.
     final resume = _bgRequest;
+    final retry = resume == null ? null : _bgQuickSearchInput;
     if (resume == null && _planWait > 0) return;
     if (resume != null) {
       pharmacistId = _bgPharmacistId;
@@ -2203,6 +2286,7 @@ class _HubState extends State<S31ConsultationDirectory>
     final ticket = accountTicket;
     final draftKey = free ? 'free' : 'plan:${pharmacistId ?? '*'}';
     String? result;
+    String? exhaustedFreeId;
     try {
       PlanRequestNote? note;
       if (resume == null) {
@@ -2224,6 +2308,7 @@ class _HubState extends State<S31ConsultationDirectory>
         _bgPoll?.cancel();
         _bgPoll = null;
         _bgRequest = null;
+        _bgQuickSearchInput = null;
       }
       final id = pharmacistId, name = pharmacistName;
       result = await Navigator.of(context).push<String>(
@@ -2236,7 +2321,9 @@ class _HubState extends State<S31ConsultationDirectory>
             note: note,
             free: free,
             resumeRequestId: resume,
-            onBackground: (requestId) => _startBackground(requestId, id, name, free: free),
+            hasPaidFallback: _hasPaidFallback,
+            onPaidFallback: (id) => exhaustedFreeId = id,
+            onBackground: (requestId) => _startBackground(requestId, id, name, free: free, quickSearchInput: retry),
             account: currentAccountId,
             cooldown: widget.planCooldown ?? planCallCooldown,
           ),
@@ -2246,10 +2333,22 @@ class _HubState extends State<S31ConsultationDirectory>
       _opening = false;
     }
     if (!ownsTicket(ticket) || !mounted) return;
-    if (result == planWaitBookInstead) {
+    if (result == planWaitRequote || result == planWaitPaidRequote) {
+      _returnedToHub();
+      await _consultNow(
+        autoVoice: retry?.autoVoice ?? false,
+        paidOnly: result == planWaitPaidRequote,
+        retry: retry,
+        previousQuickSearchId: exhaustedFreeId,
+      );
+    } else if (result == planWaitBookInstead || result == planWaitBookAfterSearch) {
       _drafts.remove(draftKey);
       _returnedToHub();
-      await _bookInstead(pharmacistId, pharmacistName);
+      if (result == planWaitBookAfterSearch) {
+        await _bookInstead(null, null);
+      } else {
+        await _bookInstead(pharmacistId, pharmacistName);
+      }
     } else if (result != null) {
       _drafts.remove(draftKey);
       await _openActive(result);
@@ -2339,10 +2438,6 @@ class _HubState extends State<S31ConsultationDirectory>
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
                 child: Text('Chọn dược sĩ để đặt lịch', style: serif(19, weight: FontWeight.w600)),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-                child: Text('Yêu cầu chờ đã huỷ, bạn chưa bị trừ lượt.', style: serif(13, color: T.n700)),
               ),
               if (list.isEmpty)
                 Padding(

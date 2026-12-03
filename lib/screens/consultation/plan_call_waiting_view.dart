@@ -15,12 +15,13 @@ import '../../prototype/design.dart';
 
 const planCallWaitingRoute = 'plan-call-waiting';
 
-/// Kết quả pop khi bấm "đặt ngay": yêu cầu đã huỷ, hub mở màn đặt lịch.
+/// Khi yêu cầu đã kết thúc hoặc được huỷ, hub mở màn đặt lịch.
 const planWaitBookInstead = '__plan_wait_book__';
+const planWaitBookAfterSearch = '__plan_wait_book_after_search__';
 
-/// DFOI-492: "Tư vấn ngay" hết dược sĩ phù hợp — hub báo giá lại (người kế tiếp, có thể giá khác) và hỏi trước khi gửi.
-const planWaitRequote = '__plan_wait_requote__';
+/// Khi hết dược sĩ miễn phí và có dược sĩ có phí, hub hiện báo giá trước khi gửi.
 const planWaitPaidRequote = '__plan_wait_paid_requote__';
+const planWaitRequote = '__plan_wait_requote__';
 
 /// Sau bao lâu chưa ai nhận thì hiện mũi tên chỉ vào nút "đặt ngay".
 const planWaitHintAfter = Duration(minutes: 1);
@@ -48,9 +49,11 @@ class PlanCallWaitingView extends StatefulWidget {
   /// nhận được thì gợi ý đặt lịch / trả phí. Có [createRequest] (DFOI-454): dược sĩ 0₫ đã chọn.
   final bool free;
 
-  /// Máy chủ cho mỗi dược sĩ 30 giây. [planWaitRequote] mở lại báo giá khi hết người phù hợp.
+  /// Máy chủ cho mỗi dược sĩ 30 giây.
   final bool quick;
   final bool autoVoice;
+  final Future<bool> Function(String requestId)? hasPaidFallback;
+  final ValueChanged<String>? onPaidFallback;
 
   /// Bấm back khi đang chờ: yêu cầu vẫn chờ, hub nhận id để hỏi tiếp ở nền.
   final void Function(String requestId)? onBackground;
@@ -70,6 +73,8 @@ class PlanCallWaitingView extends StatefulWidget {
     this.free = false,
     this.quick = false,
     this.autoVoice = false,
+    this.hasPaidFallback,
+    this.onPaidFallback,
     this.onBackground,
     this.account,
     this.cooldown,
@@ -78,7 +83,7 @@ class PlanCallWaitingView extends StatefulWidget {
   State<PlanCallWaitingView> createState() => _WaitingState();
 }
 
-enum _Phase { sending, waiting, noPharmacist, closed, failed }
+enum _Phase { sending, waiting, checkingPaid, noPharmacist, closed, failed }
 
 class _WaitingState extends State<PlanCallWaitingView> {
   _Phase _phase = _Phase.sending;
@@ -211,14 +216,33 @@ class _WaitingState extends State<PlanCallWaitingView> {
         _finish(r.sessionId);
       case PlanCallStatus.expired:
         _stopTimers();
-        if (_quick && _free && r.closeReason == 'NO_PHARMACIST') {
-          _finish(planWaitPaidRequote);
+        final checkPaid = widget.hasPaidFallback;
+        final canTryPaid = r.canTryPaidFallback ?? (_quick && _free && !_paid);
+        if (canTryPaid && r.closeReason == 'NO_PHARMACIST' && checkPaid != null) {
+          setState(() => _phase = _Phase.checkingPaid);
+          unawaited(_checkPaidFallback(r.id, checkPaid));
           return;
         }
         setState(() => _phase = _Phase.noPharmacist);
       case PlanCallStatus.cancelled:
         _stopTimers();
         setState(() => _phase = _Phase.closed);
+    }
+  }
+
+  Future<void> _checkPaidFallback(String requestId, Future<bool> Function(String) check) async {
+    try {
+      final available = await check(requestId);
+      if (!mounted || _done) return;
+      if (available) {
+        widget.onPaidFallback?.call(requestId);
+        _finish(planWaitPaidRequote);
+      } else {
+        setState(() => _phase = _Phase.noPharmacist);
+      }
+    } catch (_) {
+      if (!mounted || _done) return;
+      setState(() => _phase = _Phase.failed);
     }
   }
 
@@ -317,12 +341,15 @@ class _WaitingState extends State<PlanCallWaitingView> {
   );
 
   List<Widget> _body() => switch (_phase) {
-    _Phase.sending => [
+    _Phase.sending || _Phase.checkingPaid => [
       const SizedBox(height: 40),
       const Center(child: CircularProgressIndicator(color: T.green)),
       const SizedBox(height: 16),
       Center(
-        child: Text('Đang gửi yêu cầu…', style: serif(16, color: T.n700)),
+        child: Text(
+          _phase == _Phase.checkingPaid ? 'Đang tìm dược sĩ có phí…' : 'Đang gửi yêu cầu…',
+          style: serif(16, color: T.n700),
+        ),
       ),
     ],
     _Phase.waiting => [
@@ -383,10 +410,12 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
     ],
     _Phase.noPharmacist when _quick => _ended(
-      'Hiện chưa có dược sĩ rảnh',
-      '${_paid ? '$_refund ' : _free ? '' : 'Bạn chưa bị trừ lượt. '}'
-          'Các dược sĩ phù hợp đều đang bận. "Tìm lại" sẽ báo giá dược sĩ kế tiếp — bạn xem giá trước khi gửi.',
-      requote: true,
+      'Hiện chưa tìm được dược sĩ cho bạn',
+      'Bạn có muốn đặt lịch tư vấn không?'
+          '${_paid ? '\n$_refund' : _free ? '' : '\nBạn chưa bị trừ lượt.'}',
+      book: true,
+      retry: false,
+      searchAgain: true,
     ),
     _Phase.noPharmacist when _paid => _ended('Hiện chưa có dược sĩ rảnh', _refund, retry: false),
     _Phase.closed when _paid => _ended('Đã huỷ yêu cầu', _refund, retry: false),
@@ -417,6 +446,12 @@ class _WaitingState extends State<PlanCallWaitingView> {
       ),
     },
     _Phase.failed when _noFree => _noFreePharmacist(),
+    _Phase.failed when _request?.status == PlanCallStatus.expired => _ended(
+      'Chưa kiểm tra được dược sĩ có phí',
+      'Bạn có thể đặt lịch tư vấn.',
+      book: true,
+      retry: false,
+    ),
     _Phase.failed => _ended(
       'Chưa gửi được yêu cầu',
       _error ?? 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -424,7 +459,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
     ),
   };
 
-  List<Widget> _ended(String title, String body, {bool retry = true, bool requote = false}) => [
+  List<Widget> _ended(String title, String body, {bool retry = true, bool book = false, bool searchAgain = false}) => [
     const SizedBox(height: 32),
     Text(
       title,
@@ -439,19 +474,23 @@ class _WaitingState extends State<PlanCallWaitingView> {
       style: serif(14, color: T.n700, height: 1.5),
     ),
     const SizedBox(height: 28),
-    if (requote) ...[
+    if (book) ...[
       PrimaryButton(
-        'Tìm lại',
-        key: const ValueKey('plan-wait-requote'),
-        onTap: () {
-          if (_done) return;
-          _done = true;
-          _stopTimers();
-          Navigator.of(context).pop(planWaitRequote);
-        },
+        'Đặt lịch tư vấn',
+        key: const ValueKey('plan-wait-book-ended'),
+        onTap: () => _finish(planWaitBookAfterSearch),
       ),
       const SizedBox(height: 10),
-    ] else if (retry) ...[
+    ],
+    if (searchAgain) ...[
+      SecondaryButton(
+        'Tìm lại',
+        key: const ValueKey('plan-wait-requote'),
+        onTap: () => _finish(planWaitRequote),
+      ),
+      const SizedBox(height: 10),
+    ],
+    if (retry) ...[
       PrimaryButton(
         _wait > 0 ? 'Thử lại sau ${_wait}s' : 'Thử lại',
         key: const ValueKey('plan-wait-retry'),

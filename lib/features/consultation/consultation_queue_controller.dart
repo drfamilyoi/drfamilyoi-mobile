@@ -18,10 +18,15 @@ class ConsultationQueueController extends ChangeNotifier {
   bool busy = false, loading = true, authorized = false;
   Completer<void>? _readDone;
   String? actingId;
+  String? _decliningId;
   ConsultationFailure? error;
   DateTime? serverNow;
   DateTime? waitingObservedAt;
-  List<ConsultationPendingRequest> items = [];
+  List<ConsultationPendingRequest> _items = [];
+  List<ConsultationPendingRequest> get items {
+    final decliningId = _decliningId;
+    return decliningId == null ? _items : _items.where((item) => item.id != decliningId).toList();
+  }
   final Map<String, ConsultationDetail> accepted = {};
   ConsultationQueueController(
     this.repository, {
@@ -57,13 +62,14 @@ class ConsultationQueueController extends ChangeNotifier {
     _invalid = true;
     _again = false;
     _stop();
-    items = [];
+    _items = [];
     accepted.clear();
     serverNow = null;
     authorized = false;
     loading = false;
     busy = false;
     actingId = null;
+    _decliningId = null;
     error = const ConsultationFailure(401, 0);
     _notify();
   }
@@ -94,7 +100,7 @@ class ConsultationQueueController extends ChangeNotifier {
     authorized = false;
     if (e.status == 401 || e.status == 403) {
       authorized = false;
-      items = [];
+      _items = [];
       accepted.clear();
       serverNow = null;
     }
@@ -147,7 +153,7 @@ class ConsultationQueueController extends ChangeNotifier {
         }
         cursor = next;
       } while (cursor != null && accountValid);
-      items = records.values.toList()
+      _items = records.values.toList()
         ..sort((a, b) {
           final time = a.createdAt.compareTo(b.createdAt);
           return time == 0 ? a.id.compareTo(b.id) : time;
@@ -184,6 +190,7 @@ class ConsultationQueueController extends ChangeNotifier {
     if (!canAct || !items.any((e) => e.id == id)) return null;
     busy = true;
     actingId = id;
+    if (!accept) _decliningId = id;
     error = null;
     _notify();
     ConsultationDetail? result;
@@ -196,7 +203,7 @@ class ConsultationQueueController extends ChangeNotifier {
         throw const ConsultationFailure(502, 4008);
       }
       if (accept) accepted[id] = result;
-      items.removeWhere((e) => e.id == id);
+      _items.removeWhere((e) => e.id == id);
     } on ConsultationFailure catch (e) {
       result = null;
       if (accountValid) {
@@ -208,7 +215,7 @@ class ConsultationQueueController extends ChangeNotifier {
             if (!accountValid) return null;
             _check(current, id);
             if (current.session.status != ConsultationStatus.pending) {
-              items.removeWhere((i) => i.id == id);
+              _items.removeWhere((i) => i.id == id);
             }
             if (current.session.status == ConsultationStatus.active) {
               accepted[id] = current;
@@ -230,6 +237,7 @@ class ConsultationQueueController extends ChangeNotifier {
     } finally {
       busy = false;
       actingId = null;
+      _decliningId = null;
       if (!accountValid && !_disposed && !_invalid) _clear();
       _notify();
       if (accountValid) {
