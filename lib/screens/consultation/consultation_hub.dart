@@ -219,7 +219,6 @@ class _HubState extends State<S31ConsultationDirectory>
         .then((p) => p.setString(_layoutKey, list ? 'list' : 'grid'))
         .catchError((_) => false);
   }
-  String? _specialty;
   int _coverageRead = 0, _bookingRead = 0;
   ModalRoute<dynamic>? _route;
   Timer? _ticker;
@@ -1006,19 +1005,8 @@ class _HubState extends State<S31ConsultationDirectory>
   @override
   Widget build(BuildContext context) {
     _ensureCooldownTicker();
-    final specialties =
-        controller.pharmacists
-            .expand((p) => p.specialties)
-            .where((specialty) => specialty.trim().toLowerCase() != 'qa only')
-            .toSet()
-            .toList()
-          ..sort();
     final pharmacists = controller.pharmacists
-        .where(
-          (p) =>
-              (!_onDuty || p.onDuty) &&
-              (_specialty == null || p.specialties.contains(_specialty)),
-        )
+        .where((p) => !_onDuty || p.onDuty)
         .toList();
     final bookingNow = _bookings?.serverNow.add(_time - _bookingAnchor);
     final upcoming =
@@ -1135,7 +1123,7 @@ class _HubState extends State<S31ConsultationDirectory>
                           ),
                         ),
                         if (loaded) ...[
-                          _directoryHeaderSliver(specialties),
+                          _directoryHeaderSliver(),
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
                             sliver: SliverToBoxAdapter(
@@ -1167,7 +1155,7 @@ class _HubState extends State<S31ConsultationDirectory>
   /// Tiêu đề, bộ lọc và nút đổi dạng của danh sách dược sĩ. Ghim ngay dưới Masthead khi cuộn
   /// để luôn đổi được bộ lọc; cỡ chữ lớn thì không ghim, kẻo thanh này che gần hết danh sách.
   /// Nền là chính gradient phía sau ([BackdropFill]): thẻ khuất bên dưới, không thành dải màu riêng.
-  Widget _directoryHeaderSliver(List<String> specialties) {
+  Widget _directoryHeaderSliver() {
     final header = BackdropFill(
       key: const ValueKey('directory-header'),
       child: Padding(
@@ -1218,35 +1206,6 @@ class _HubState extends State<S31ConsultationDirectory>
               _layoutToggle(),
             ],
           ),
-          if (specialties.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            // Chuyên khoa nằm trên một hàng cuộn ngang, không xuống dòng.
-            SingleChildScrollView(
-              key: const ValueKey(
-                'specialty-filters',
-              ),
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                spacing: 8,
-                children: [
-                  for (final specialty
-                      in specialties)
-                    _directoryFilter(
-                      specialty,
-                      selected:
-                          _specialty == specialty,
-                      onTap: () => setState(
-                        () => _specialty =
-                            _specialty ==
-                                specialty
-                            ? null
-                            : specialty,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     ),
