@@ -95,6 +95,12 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
   TemporaryHealthReport? _temporaryReport;
   DateTime? _vitalsPeriodStart;
   DateTime? _vitalsPeriodEnd;
+  // Ba mục người dùng chọn đưa vào PDF; bỏ chọn thì không tải và không in mục đó.
+  bool _includeProfile = true;
+  bool _includeVitals = true;
+  bool _includeMedications = true;
+  bool get _anySection =>
+      _includeProfile || _includeVitals || _includeMedications;
   final _generatedReport = GlobalKey();
   Timer? _expiryTimer;
   final ValueNotifier<int> _remainingSeconds = ValueNotifier(0);
@@ -170,7 +176,16 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     super.dispose();
   }
 
+  void _toggleSection(void Function() change) {
+    if (_working) return;
+    setState(() {
+      change();
+      _invalidate();
+    });
+  }
+
   Future<void> _generate() async {
+    if (!_anySection) return;
     _accountChanged();
     setState(() {
       _invalidate();
@@ -182,6 +197,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
     final period = _vitalsPeriodStart == null
         ? HealthReportPeriod.latest(generatedAt)
         : _period;
+    final includeProfile = _includeProfile;
+    final includeVitals = _includeVitals;
+    final includeMedications = _includeMedications;
     try {
       final Uint8List bytes;
       if (widget.buildReport != null) {
@@ -191,20 +209,25 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
         final record =
             await (widget.loadRecord?.call(owner) ?? _loadOwnedRecord(owner));
         if (!_isCurrent(generation, owner)) return;
-        final readings = widget.loadVitals != null
+        final readings = !includeVitals
+            ? const <VitalReading>[]
+            : widget.loadVitals != null
             ? await widget.loadVitals!(
                 period.from,
                 period.until.subtract(const Duration(microseconds: 1)),
               )
             : await _defaultLoadVitals(owner, period);
         if (!_isCurrent(generation, owner)) return;
-        final medications =
-            await (widget.loadMedications?.call(owner, period, generatedAt) ??
-                HealthReportMedicationRepository(Supabase.instance.client).load(
-                  ownerId: owner,
-                  period: period,
-                  generatedAt: generatedAt,
-                ));
+        final medications = !includeMedications
+            ? null
+            : await (widget.loadMedications?.call(owner, period, generatedAt) ??
+                  HealthReportMedicationRepository(
+                    Supabase.instance.client,
+                  ).load(
+                    ownerId: owner,
+                    period: period,
+                    generatedAt: generatedAt,
+                  ));
         if (!_isCurrent(generation, owner)) return;
         bytes = await const HealthReportDocumentBuilder().build(
           record: record,
@@ -213,6 +236,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
           vitalsPeriodStart: period.start,
           vitalsPeriodEnd: period.end,
           medications: medications,
+          includeProfile: includeProfile,
+          includeVitals: includeVitals,
+          includeMedications: includeMedications,
         );
       }
       if (!_isCurrent(generation, owner)) return;
@@ -500,7 +526,11 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PhosphorIcon(PhosphorIconsRegular.timer, color: _green, size: 19),
+                            PhosphorIcon(
+                              PhosphorIconsRegular.timer,
+                              color: _green,
+                              size: 19,
+                            ),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -556,7 +586,11 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                         child: const Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 18, color: _muted),
+                            PhosphorIcon(
+                              PhosphorIconsRegular.lockSimple,
+                              size: 18,
+                              color: _muted,
+                            ),
                             SizedBox(width: 9),
                             Expanded(
                               child: Text(
@@ -650,18 +684,28 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                       ),
                       child: Column(
                         children: [
-                          const _ReportSectionRow(
-                            key: Key('health-record-section'),
+                          _ReportSectionRow(
+                            key: const Key('health-record-section'),
                             title: 'Hồ sơ sức khỏe',
                             subtitle:
                                 'Nhóm máu, chiều cao, cân nặng, BMI, dị ứng và bệnh mãn tính',
-                            available: true,
+                            checked: _includeProfile,
+                            onToggle: _working
+                                ? null
+                                : () => _toggleSection(
+                                    () => _includeProfile = !_includeProfile,
+                                  ),
                           ),
                           _ReportSectionRow(
                             key: Key('vitals-history-section'),
                             title: 'Lịch sử chỉ số sức khỏe',
                             subtitle: _vitalsPeriodLabel,
-                            available: true,
+                            checked: _includeVitals,
+                            onToggle: _working
+                                ? null
+                                : () => _toggleSection(
+                                    () => _includeVitals = !_includeVitals,
+                                  ),
                             trailing: IconButton(
                               key: const Key('customize-report-vitals-range'),
                               tooltip: 'Tùy chỉnh kỳ báo cáo',
@@ -684,7 +728,13 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                             key: Key('medication-section'),
                             title: 'Lịch sử dùng thuốc',
                             subtitle: 'Thuốc và liều dùng\n${_period.label}',
-                            available: true,
+                            checked: _includeMedications,
+                            onToggle: _working
+                                ? null
+                                : () => _toggleSection(
+                                    () => _includeMedications =
+                                        !_includeMedications,
+                                  ),
                             last: true,
                           ),
                         ],
@@ -750,7 +800,9 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                                 child: OutlinedButton.icon(
                                   key: const Key('preview-health-report'),
                                   onPressed: _preview,
-                                  icon: const PhosphorIcon(PhosphorIconsRegular.eye),
+                                  icon: const PhosphorIcon(
+                                    PhosphorIconsRegular.eye,
+                                  ),
                                   label: const Text('Xem trước'),
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: _green,
@@ -760,43 +812,49 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                key: const Key('qr-health-report'),
-                                onPressed: _uploadingQr ? null : _openQr,
-                                icon: _uploadingQr
-                                    ? const SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  key: const Key('qr-health-report'),
+                                  onPressed: _uploadingQr ? null : _openQr,
+                                  icon: _uploadingQr
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Icon(
+                                          _qrExpired
+                                              ? PhosphorIconsRegular
+                                                    .arrowClockwise
+                                              : PhosphorIconsRegular.qrCode,
                                         ),
-                                      )
-                                    : Icon(
-                                        _qrExpired
-                                            ? PhosphorIconsRegular
-                                                  .arrowClockwise
-                                            : PhosphorIconsRegular.qrCode,
-                                      ),
-                                label: Text(
-                                  _qrExpired ? 'Tạo mã mới' : 'Mã QR',
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _green,
-                                  side: const BorderSide(color: _green),
-                                  shape: const StadiumBorder(),
+                                  label: Text(
+                                    _qrExpired ? 'Tạo mã mới' : 'Mã QR',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: _green,
+                                    side: const BorderSide(color: _green),
+                                    shape: const StadiumBorder(),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              FilledButton.icon(
-                                key: const Key('share-health-report'),
-                                onPressed: _share,
-                                icon: const PhosphorIcon(
-                                  PhosphorIconsRegular.shareNetwork,
-                                ),
-                                label: const Text('Chia sẻ'),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: _green,
-                                  foregroundColor: _paper,
-                                  shape: const StadiumBorder(),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  key: const Key('share-health-report'),
+                                  onPressed: _share,
+                                  icon: const PhosphorIcon(
+                                    PhosphorIconsRegular.shareNetwork,
+                                  ),
+                                  label: const Text('Chia sẻ'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: _green,
+                                    foregroundColor: _paper,
+                                    shape: const StadiumBorder(),
+                                  ),
                                 ),
                               ),
                             ],
@@ -807,6 +865,15 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                   ],
                 ),
               ),
+              if (!_anySection)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Text(
+                    'Chọn ít nhất một mục để tạo báo cáo.',
+                    key: const Key('no-section-selected'),
+                    style: serif(14, color: _red, height: 1.4),
+                  ),
+                ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
@@ -822,7 +889,7 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
                   width: double.infinity,
                   child: FilledButton.icon(
                     key: const Key('generate-health-report'),
-                    onPressed: _working ? null : _generate,
+                    onPressed: _working || !_anySection ? null : _generate,
                     icon: _working
                         ? const SizedBox.square(
                             dimension: 18,
@@ -858,7 +925,8 @@ class _HealthReportExportScreenState extends State<HealthReportExportScreen>
 class _ReportSectionRow extends StatelessWidget {
   final String title;
   final String subtitle;
-  final bool available;
+  final bool checked;
+  final VoidCallback? onToggle;
   final Widget? trailing;
   final bool last;
 
@@ -866,7 +934,8 @@ class _ReportSectionRow extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
-    required this.available,
+    required this.checked,
+    required this.onToggle,
     this.trailing,
     this.last = false,
   });
@@ -874,39 +943,64 @@ class _ReportSectionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
       decoration: BoxDecoration(
         border: last ? null : const Border(bottom: BorderSide(color: _line)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            available
-                ? PhosphorIconsFill.checkSquare
-                : PhosphorIconsRegular.lockSimple,
-            color: available ? _green : _muted,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: serif(
-                    16,
-                    weight: FontWeight.w600,
-                    color: available ? _ink : _muted,
+            child: Semantics(
+              checked: checked,
+              enabled: onToggle != null,
+              child: InkWell(
+                onTap: onToggle,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        checked
+                            ? PhosphorIconsFill.checkSquare
+                            : PhosphorIconsRegular.square,
+                        key: const Key('report-section-checkbox'),
+                        color: checked ? _green : _muted,
+                        size: 24,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: serif(
+                                16,
+                                weight: FontWeight.w600,
+                                color: checked ? _ink : _muted,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              style: serif(14, color: _muted, height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(subtitle, style: serif(14, color: _muted, height: 1.4)),
-              ],
+              ),
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          if (trailing != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 8, top: 14),
+              child: trailing!,
+            ),
         ],
       ),
     );

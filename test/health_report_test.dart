@@ -159,6 +159,150 @@ void main() {
     expect(sharedFilename, 'bao-cao-suc-khoe-20260917-1030.pdf');
   });
 
+  test('unchecked sections are left out of the PDF', () async {
+    final readings = [
+      for (var i = 0; i < 60; i++)
+        VitalReading.bloodPressure(
+          systolic: 120 + i % 30,
+          diastolic: 80,
+          heartRate: 70,
+          isMedicationTaken: true,
+          measuredAt: DateTime.parse(
+            '2026-09-01T08:00:00+07:00',
+          ).add(Duration(hours: i)),
+        ),
+    ];
+    Future<int> size({bool profile = true, bool vitals = true}) async =>
+        (await const HealthReportDocumentBuilder().build(
+          record: record,
+          generatedAt: generatedAt,
+          vitalReadings: readings,
+          includeProfile: profile,
+          includeVitals: vitals,
+          includeMedications: false,
+        )).length;
+    final all = await size();
+    expect(await size(vitals: false), lessThan(all));
+    expect(await size(profile: false), lessThan(all));
+  });
+
+  group('section checkboxes', () {
+    Widget screen({
+      required void Function() onVitals,
+      required void Function() onMedications,
+      required void Function() onRecord,
+    }) => MaterialApp(
+      home: HealthReportExportScreen(
+        record: record,
+        now: () => generatedAt,
+        currentUserId: () => 'owner',
+        loadRecord: (_) async {
+          onRecord();
+          return record;
+        },
+        loadVitals: (_, _) async {
+          onVitals();
+          return const [];
+        },
+        loadMedications: (_, _, _) async {
+          onMedications();
+          return HealthReportMedications.empty();
+        },
+      ),
+    );
+
+    Finder box(String section) => find.descendant(
+      of: find.byKey(Key(section)),
+      matching: find.byKey(const Key('report-section-checkbox')),
+    );
+    IconData? icon(WidgetTester tester, String section) =>
+        tester.widget<Icon>(box(section)).icon;
+
+    testWidgets('tapping a row toggles it and unchecked data is not loaded', (
+      tester,
+    ) async {
+      var vitals = 0, meds = 0, records = 0;
+      await tester.pumpWidget(
+        screen(
+          onVitals: () => vitals++,
+          onMedications: () => meds++,
+          onRecord: () => records++,
+        ),
+      );
+      for (final s in [
+        'health-record-section',
+        'vitals-history-section',
+        'medication-section',
+      ]) {
+        expect(icon(tester, s), PhosphorIconsFill.checkSquare);
+      }
+      await tester.tap(find.text('Lịch sử chỉ số sức khỏe'));
+      await tester.tap(find.text('Lịch sử dùng thuốc'));
+      await tester.pump();
+      expect(
+        icon(tester, 'vitals-history-section'),
+        PhosphorIconsRegular.square,
+      );
+      expect(icon(tester, 'medication-section'), PhosphorIconsRegular.square);
+      expect(
+        icon(tester, 'health-record-section'),
+        PhosphorIconsFill.checkSquare,
+      );
+
+      await tester.tap(find.byKey(const Key('generate-health-report')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('generated-report')), findsOneWidget);
+      expect((records, vitals, meds), (1, 0, 0));
+
+      // Đổi lựa chọn sau khi đã tạo: bản PDF cũ không còn đúng nên bị bỏ.
+      await tester.tap(find.text('Lịch sử dùng thuốc'));
+      await tester.pump();
+      expect(icon(tester, 'medication-section'), PhosphorIconsFill.checkSquare);
+      expect(find.byKey(const Key('generated-report')), findsNothing);
+    });
+
+    testWidgets('nothing checked disables the generate button', (tester) async {
+      await tester.pumpWidget(
+        screen(onVitals: () {}, onMedications: () {}, onRecord: () {}),
+      );
+      await tester.tap(find.text('Hồ sơ sức khỏe'));
+      await tester.tap(find.text('Lịch sử chỉ số sức khỏe'));
+      await tester.tap(find.text('Lịch sử dùng thuốc'));
+      await tester.pump();
+      expect(find.byKey(const Key('no-section-selected')), findsOneWidget);
+      final button = find.ancestor(
+        of: find.text('Tạo báo cáo PDF'),
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      expect(tester.widget<ButtonStyleButton>(button).onPressed, isNull);
+
+      await tester.tap(find.text('Hồ sơ sức khỏe'));
+      await tester.pump();
+      expect(find.byKey(const Key('no-section-selected')), findsNothing);
+      expect(tester.widget<ButtonStyleButton>(button).onPressed, isNotNull);
+    });
+
+    testWidgets('the range button does not toggle the vitals row', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HealthReportExportScreen(
+            record: record,
+            now: () => generatedAt,
+            pickVitalsRange: (_, _) async => null,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('customize-report-vitals-range')));
+      await tester.pumpAndSettle();
+      expect(
+        icon(tester, 'vitals-history-section'),
+        PhosphorIconsFill.checkSquare,
+      );
+    });
+  });
+
   testWidgets('custom report range controls the vitals included in the PDF', (
     tester,
   ) async {
@@ -193,7 +337,10 @@ void main() {
     final rangeButton = find.byKey(const Key('customize-report-vitals-range'));
     expect(rangeButton, findsOneWidget);
     expect(
-      find.descendant(of: rangeButton, matching: find.byIcon(PhosphorIconsRegular.slidersHorizontal)),
+      find.descendant(
+        of: rangeButton,
+        matching: find.byIcon(PhosphorIconsRegular.slidersHorizontal),
+      ),
       findsOneWidget,
     );
     await tester.tap(rangeButton);
