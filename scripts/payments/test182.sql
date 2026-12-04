@@ -14,11 +14,11 @@ declare
   p public.medication_plans%rowtype;
   v_out jsonb := '{}'::jsonb;
 begin
-  select user_id into v_pharm from public.pharmacist_profiles p
-   where private.plan_pharmacist_ok(p.user_id, false) limit 1;
+  select pp.user_id into v_pharm from public.pharmacist_profiles pp
+   where private.plan_pharmacist_ok(pp.user_id, false) limit 1;
   select id into v_patient from public.users
    where role in ('USER','PATIENT','HOST','MEMBER') and deleted_at is null and id <> v_pharm limit 1;
-  select array_agg(id) into v_drugs from (select id from public.commercial_drugs where coalesce(is_active, true) limit 2) x;
+  select array_agg(id) into v_drugs from (select id from public.commercial_drugs where private.order_drug_online_ok(id) limit 2) x;
   insert into public.orders (user_id, pharmacist_id, delivery_method, status)
   values (v_patient, v_pharm, 'PICKUP', 'ACCEPTED') returning id into o;
   insert into public.order_items (order_id, commercial_drug_id, drug_name, quantity)
