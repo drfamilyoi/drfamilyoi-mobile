@@ -21,6 +21,9 @@ class HealthReportDocumentBuilder {
     DateTime? vitalsPeriodStart,
     DateTime? vitalsPeriodEnd,
     HealthReportMedications? medications,
+    bool includeProfile = true,
+    bool includeVitals = true,
+    bool includeMedications = true,
   }) async {
     final bundle = assetBundle ?? rootBundle;
     final regularData = await bundle.load('assets/fonts/Roboto-Regular.ttf');
@@ -152,64 +155,81 @@ class HealthReportDocumentBuilder {
               ),
             ),
             child: pw.Text(
-              'Báo cáo này phản ánh hồ sơ sức khỏe, lịch sử chỉ số và lịch sử dùng thuốc được lưu trên DrFamilyOi tại thời điểm xuất. '
+              'Báo cáo này phản ánh ${_includedLabel(includeProfile, includeVitals, includeMedications)} được lưu trên DrFamilyOi tại thời điểm xuất. '
               'Thông tin và các khoảng tham chiếu chỉ dùng để hỗ trợ theo dõi, không phải chẩn đoán hoặc chỉ định điều trị.',
               style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 3),
             ),
           ),
-          pw.SizedBox(height: 18),
-          _sectionTitle('CHỈ SỐ CƠ BẢN'),
-          pw.SizedBox(height: 10),
-          pw.Table(
-            border: pw.TableBorder.all(
-              color: const PdfColor.fromInt(0xFFD7D3CD),
-              width: 0.7,
+          if (includeProfile) ...[
+            pw.SizedBox(height: 18),
+            _sectionTitle('CHỈ SỐ CƠ BẢN'),
+            pw.SizedBox(height: 10),
+            pw.Table(
+              border: pw.TableBorder.all(
+                color: const PdfColor.fromInt(0xFFD7D3CD),
+                width: 0.7,
+              ),
+              children: [
+                pw.TableRow(
+                  children: [
+                    _metric('Nhóm máu', record.bloodType ?? 'Chưa cập nhật'),
+                    _metric('Chiều cao', _measurement(record.heightCm, 'cm')),
+                  ],
+                ),
+                pw.TableRow(
+                  children: [
+                    _metric('Cân nặng', _measurement(record.weightKg, 'kg')),
+                    _metric(
+                      'BMI',
+                      record.bmi?.toStringAsFixed(1) ?? 'Chưa cập nhật',
+                    ),
+                  ],
+                ),
+              ],
             ),
-            children: [
-              pw.TableRow(
-                children: [
-                  _metric('Nhóm máu', record.bloodType ?? 'Chưa cập nhật'),
-                  _metric('Chiều cao', _measurement(record.heightCm, 'cm')),
-                ],
-              ),
-              pw.TableRow(
-                children: [
-                  _metric('Cân nặng', _measurement(record.weightKg, 'kg')),
-                  _metric(
-                    'BMI',
-                    record.bmi?.toStringAsFixed(1) ?? 'Chưa cập nhật',
-                  ),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 18),
-          _entrySection(
-            title: 'TIỀN SỬ DỊ ỨNG',
-            entries: record.allergies,
-            showSeverity: true,
-            emptyText: 'Không có ghi nhận dị ứng.',
-          ),
-          pw.SizedBox(height: 16),
-          _entrySection(
-            title: 'BỆNH MÃN TÍNH',
-            entries: record.chronicConditions,
-            showSeverity: false,
-            emptyText: 'Không có ghi nhận bệnh mãn tính.',
-          ),
-          pw.SizedBox(height: 16),
-          _vitalsSection(
-            readings: vitalReadings,
-            periodStart: period.start,
-            periodEnd: period.end,
-          ),
-          pw.SizedBox(height: 16),
-          ..._medicationsSection(medicationData, period),
+            pw.SizedBox(height: 18),
+            _entrySection(
+              title: 'TIỀN SỬ DỊ ỨNG',
+              entries: record.allergies,
+              showSeverity: true,
+              emptyText: 'Không có ghi nhận dị ứng.',
+            ),
+            pw.SizedBox(height: 16),
+            _entrySection(
+              title: 'BỆNH MÃN TÍNH',
+              entries: record.chronicConditions,
+              showSeverity: false,
+              emptyText: 'Không có ghi nhận bệnh mãn tính.',
+            ),
+          ],
+          if (includeVitals) ...[
+            pw.SizedBox(height: 16),
+            ..._vitalsSection(
+              readings: vitalReadings,
+              periodStart: period.start,
+              periodEnd: period.end,
+            ),
+          ],
+          if (includeMedications) ...[
+            pw.SizedBox(height: 16),
+            ..._medicationsSection(medicationData, period),
+          ],
         ],
       ),
     );
 
     return document.save();
+  }
+
+  /// "hồ sơ sức khỏe, lịch sử chỉ số và lịch sử dùng thuốc" — chỉ các mục có trong bản này.
+  static String _includedLabel(bool profile, bool vitals, bool medications) {
+    final parts = [
+      if (profile) 'hồ sơ sức khỏe',
+      if (vitals) 'lịch sử chỉ số',
+      if (medications) 'lịch sử dùng thuốc',
+    ];
+    if (parts.length < 2) return parts.join();
+    return '${parts.sublist(0, parts.length - 1).join(', ')} và ${parts.last}';
   }
 
   static pw.Widget _sectionTitle(String text) => pw.Text(
@@ -491,75 +511,75 @@ class HealthReportDocumentBuilder {
     ],
   );
 
-  static pw.Widget _vitalsSection({
+  // Trả danh sách phẳng, không bọc Column: Column không tách trang được, nên bảng
+  // dài hơn một trang làm MultiPage ném TooManyPagesException. Table nằm thẳng
+  // trong MultiPage thì tự chảy sang trang sau (hàng tiêu đề lặp lại).
+  static List<pw.Widget> _vitalsSection({
     required List<VitalReading> readings,
     required DateTime periodStart,
     required DateTime periodEnd,
   }) {
     final sorted = [...readings]
       ..sort((a, b) => b.measuredAt.compareTo(a.measuredAt));
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
-        _sectionTitle('LỊCH SỬ CHỈ SỐ SỨC KHỎE'),
-        pw.SizedBox(height: 5),
+    return [
+      _sectionTitle('LỊCH SỬ CHỈ SỐ SỨC KHỎE'),
+      pw.SizedBox(height: 5),
+      pw.Text(
+        'Kỳ báo cáo: ${DateFormat('dd/MM/yyyy').format(periodStart)} – ${DateFormat('dd/MM/yyyy').format(periodEnd)}',
+        style: const pw.TextStyle(
+          fontSize: 9,
+          color: PdfColor.fromInt(0xFF6B6862),
+        ),
+      ),
+      pw.SizedBox(height: 9),
+      if (sorted.isEmpty)
         pw.Text(
-          'Kỳ báo cáo: ${DateFormat('dd/MM/yyyy').format(periodStart)} – ${DateFormat('dd/MM/yyyy').format(periodEnd)}',
+          'Không có chỉ số huyết áp hoặc đường huyết trong kỳ báo cáo.',
           style: const pw.TextStyle(
-            fontSize: 9,
+            fontSize: 10.5,
             color: PdfColor.fromInt(0xFF6B6862),
           ),
-        ),
-        pw.SizedBox(height: 9),
-        if (sorted.isEmpty)
-          pw.Text(
-            'Không có chỉ số huyết áp hoặc đường huyết trong kỳ báo cáo.',
-            style: const pw.TextStyle(
-              fontSize: 10.5,
-              color: PdfColor.fromInt(0xFF6B6862),
+        )
+      else
+        pw.Table(
+          border: pw.TableBorder.all(
+            color: const PdfColor.fromInt(0xFFD7D3CD),
+            width: 0.6,
+          ),
+          columnWidths: const {
+            0: pw.FlexColumnWidth(1.35),
+            1: pw.FlexColumnWidth(1.4),
+            2: pw.FlexColumnWidth(1.45),
+            3: pw.FlexColumnWidth(1.55),
+          },
+          children: [
+            pw.TableRow(
+              repeat: true,
+              decoration: const pw.BoxDecoration(
+                color: PdfColor.fromInt(0xFFEDF1EB),
+              ),
+              children: [
+                _tableCell('Thời điểm', bold: true),
+                _tableCell('Chỉ số', bold: true),
+                _tableCell('Bối cảnh / Chi tiết', bold: true),
+                _tableCell('Tham chiếu', bold: true),
+              ],
             ),
-          )
-        else
-          pw.Table(
-            border: pw.TableBorder.all(
-              color: const PdfColor.fromInt(0xFFD7D3CD),
-              width: 0.6,
-            ),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(1.35),
-              1: pw.FlexColumnWidth(1.4),
-              2: pw.FlexColumnWidth(1.45),
-              3: pw.FlexColumnWidth(1.55),
-            },
-            children: [
+            for (final reading in sorted)
               pw.TableRow(
-                repeat: true,
-                decoration: const pw.BoxDecoration(
-                  color: PdfColor.fromInt(0xFFEDF1EB),
-                ),
                 children: [
-                  _tableCell('Thời điểm', bold: true),
-                  _tableCell('Chỉ số', bold: true),
-                  _tableCell('Bối cảnh / Chi tiết', bold: true),
-                  _tableCell('Tham chiếu', bold: true),
+                  _tableCell(vitalReportRow(reading)[0]),
+                  _tableCell(vitalReportRow(reading)[1]),
+                  _tableCell(vitalReportRow(reading)[2]),
+                  _tableCell(
+                    vitalReportRow(reading)[3],
+                    warning: VitalReferenceRanges.classify(reading).isOutside,
+                  ),
                 ],
               ),
-              for (final reading in sorted)
-                pw.TableRow(
-                  children: [
-                    _tableCell(vitalReportRow(reading)[0]),
-                    _tableCell(vitalReportRow(reading)[1]),
-                    _tableCell(vitalReportRow(reading)[2]),
-                    _tableCell(
-                      vitalReportRow(reading)[3],
-                      warning: VitalReferenceRanges.classify(reading).isOutside,
-                    ),
-                  ],
-                ),
-            ],
-          ),
-      ],
-    );
+          ],
+        ),
+    ];
   }
 
   static pw.Widget _tableCell(
