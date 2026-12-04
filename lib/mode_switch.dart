@@ -19,7 +19,6 @@ import 'features/profile/profile_service.dart' show resetMyFullName;
 import 'features/rx/medication_tasks.dart' show MedicationTasks;
 import 'pharmacist/app.dart' as pharm;
 import 'pharmacist/data/backend.dart';
-import 'pharmacist/data/pharmacist_repo.dart' show PharmacistRepo, PharmacistDutyState;
 import 'pharmacist/data/pharmacist_repo.dart' show ApplicationDraft;
 import 'pharmacist/data/session.dart'
     show Auth, PharmStage, PharmStageX, clearPharmSignupFlow, currentSession;
@@ -175,57 +174,23 @@ final _logoutConfirmations = <NavigatorState>{};
 
 /// Explicit logout buttons ask first; automatic session expiry stays immediate.
 ///
-/// Dược sĩ đang trong ca trên máy này: hộp thoại nói rõ đăng xuất sẽ kết thúc ca; đồng ý thì ra ca
-/// (`pharmacist_duty` STOP) rồi mới đăng xuất. Ra ca lỗi thì không đăng xuất — ca không bị bỏ lơ lửng.
-/// [pharmacist] / [readDuty] / [stopDuty] chỉ test truyền vào.
-Future<void> confirmSignOutEverywhere(
-  BuildContext context, {
-  String? message,
-  @visibleForTesting bool? pharmacist,
-  @visibleForTesting Future<PharmacistDutyState> Function()? readDuty,
-  @visibleForTesting Future<void> Function()? stopDuty,
-}) async {
+///
+/// Dược sĩ đang trong ca đăng xuất thì **vẫn giữ ca** (phục vụ demo): không hỏi gì thêm về ca,
+/// không gọi `pharmacist_duty` STOP. Ra ca là việc của nút ở p11.
+Future<void> confirmSignOutEverywhere(BuildContext context, {String? message}) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (!_logoutConfirmations.add(navigator)) return;
   try {
-    final isPharmacist =
-        pharmacist ?? (Backend.ready && currentSession.value.stage.isPharmacist);
-    var onShift = false;
-    if (isPharmacist) {
-      try {
-        final duty = await (readDuty ?? PharmacistRepo.duty)();
-        onShift = duty == PharmacistDutyState.on || duty == PharmacistDutyState.confirm;
-      } on PharmError {
-        toast('Không kiểm tra được ca trực. Vui lòng thử lại.');
-        return;
-      }
-      if (!context.mounted) return;
-    }
     final confirmed = await showClinicalConfirmation(
       context,
-      onShift
-          ? const ClinicalConfirmation(
-              title: 'Bạn đang trong ca trực',
-              message: 'Đăng xuất sẽ kết thúc ca trực của bạn. Bạn có muốn tiếp tục?',
-              confirmLabel: 'Ra ca và đăng xuất',
-              destructive: true,
-            )
-          : const ClinicalConfirmation(
-              title: 'Đăng xuất?',
-              message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
-              confirmLabel: 'Đăng xuất',
-              destructive: true,
-            ),
+      const ClinicalConfirmation(
+        title: 'Đăng xuất?',
+        message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
+        confirmLabel: 'Đăng xuất',
+        destructive: true,
+      ),
     );
     if (confirmed != true || !context.mounted) return;
-    if (onShift) {
-      try {
-        await (stopDuty ?? () => PharmacistRepo.setDuty(false))();
-      } on PharmError catch (e) {
-        toast(e.message.isEmpty ? 'Không ra ca được. Vui lòng thử lại.' : e.message);
-        return;
-      }
-    }
     await signOutEverywhere(message: message);
   } finally {
     _logoutConfirmations.remove(navigator);
