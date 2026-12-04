@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/orders/cart.dart';
 import '../../features/orders/prescription_purchase.dart';
+import '../../features/orders/prescription_rx.dart';
 import '../../features/rx/ocr_service.dart';
 import '../../features/rx/prescription_image_source.dart';
 import '../../features/rx/prescription_ocr_progress.dart';
@@ -281,18 +282,18 @@ class PrescriptionComposePage extends StatefulWidget {
 }
 
 class _DraftLine {
-  _DraftLine({
-    String name = '',
-    String details = '',
-    this.startsExpanded = false,
-  }) : name = TextEditingController(text: name),
-       details = TextEditingController(text: details);
+  _DraftLine({String name = '', Rx rx = const Rx(), this.startsExpanded = false})
+    : name = TextEditingController(text: name),
+      rx = RxControllers(rx);
 
-  final TextEditingController name, details;
+  final TextEditingController name;
+
+  /// DFOI-496: mỗi trường của toa một ô.
+  final RxControllers rx;
   final bool startsExpanded;
   void dispose() {
     name.dispose();
-    details.dispose();
+    rx.dispose();
   }
 }
 
@@ -444,16 +445,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
           PrescriptionPurchaseApi.maxLines,
         )) {
           _lines.add(
-            _DraftLine(
-              name: _truncate(drug.name, 250),
-              details: _truncate(
-                [
-                  drug.dosage,
-                  drug.instructions,
-                ].where((text) => text.trim().isNotEmpty).join('\n'),
-                500,
-              ),
-            ),
+            _DraftLine(name: _truncate(drug.name, 250), rx: Rx.fromOcr(drug)),
           );
         }
         if (result.drugs.length > PrescriptionPurchaseApi.maxLines) {
@@ -478,12 +470,17 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   Future<void> _send() async {
     final photo = _photo;
     if (photo == null || _busy) return;
-    if (_lines.any(
-      (line) =>
-          line.name.text.trim().isEmpty && line.details.text.trim().isNotEmpty,
-    )) {
-      setState(() => _error = 'Nhập tên cho những dòng có thông tin thuốc.');
-      return;
+    for (final line in _lines) {
+      final name = line.name.text.trim();
+      if (name.isEmpty && !line.rx.value.isEmpty) {
+        setState(() => _error = 'Nhập tên cho những dòng có thông tin thuốc.');
+        return;
+      }
+      final problem = line.rx.error;
+      if (name.isNotEmpty && problem != null) {
+        setState(() => _error = 'Dòng "$name": $problem');
+        return;
+      }
     }
     FocusScope.of(context).unfocus();
     final lines = [
@@ -491,7 +488,9 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         if (line.name.text.trim().isNotEmpty)
           PrescriptionLine(
             name: line.name.text.trim(),
-            details: line.details.text.trim(),
+            // App cũ chỉ đọc "details": gửi kèm bản tóm tắt.
+            details: _truncate(line.rx.value.summary, 500),
+            rx: line.rx.value,
           ),
     ];
     setState(() {
@@ -664,11 +663,12 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
                 style: serif(14, color: T.n700),
               ),
               const SizedBox(height: 12),
-              for (final line in _lines)
+              for (final (index, line) in _lines.indexed)
                 Padding(
                   key: ObjectKey(line),
                   padding: const EdgeInsets.only(bottom: 10),
                   child: _PrescriptionDraftRow(
+                    index: index,
                     line: line,
                     enabled: !_sending,
                     onRemove: () => _removeLine(line),
@@ -697,11 +697,13 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
 
 class _PrescriptionDraftRow extends StatefulWidget {
   const _PrescriptionDraftRow({
+    required this.index,
     required this.line,
     required this.enabled,
     required this.onRemove,
   });
 
+  final int index;
   final _DraftLine line;
   final bool enabled;
   final VoidCallback onRemove;
@@ -717,15 +719,17 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
   Widget build(BuildContext context) {
     final line = widget.line;
     final enabled = widget.enabled;
+    final index = widget.index;
     return ShellCard(
       padding: EdgeInsets.zero,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ListenableBuilder(
-          listenable: Listenable.merge([line.name, line.details]),
+          listenable: Listenable.merge([line.name, line.rx.listenable]),
           builder: (context, _) {
             final name = line.name.text.trim();
-            final details = line.details.text.trim();
+            final summary = line.rx.value.summary;
+            final uncertain = line.rx.uncertain;
             return ExpansionTile(
               enabled: enabled,
               initiallyExpanded: line.startsExpanded,
@@ -741,16 +745,34 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
                 name.isEmpty ? 'Thuốc chưa có tên' : name,
                 style: serif(16, weight: FontWeight.w700),
               ),
-              subtitle: _expanded || details.isEmpty
+              subtitle: _expanded || (summary.isEmpty && !uncertain)
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Text(details, style: serif(14, color: T.n700)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (uncertain)
+                            Text(
+                              'Cần kiểm tra lại với ảnh toa',
+                              key: ValueKey('rx-draft-uncertain-$index'),
+                              style: serif(13, weight: FontWeight.w600, color: T.amber),
+                            ),
+                          if (summary.isNotEmpty)
+                            Text(
+                              summary,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: serif(14, color: T.n700),
+                            ),
+                        ],
+                      ),
                     ),
               children: [
                 const Divider(height: 16, color: T.n200),
                 const SizedBox(height: 4),
                 TextField(
+                  key: ValueKey('rx-draft-name-$index'),
                   controller: line.name,
                   enabled: enabled,
                   maxLength: 250,
@@ -762,16 +784,17 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextField(
-                  controller: line.details,
-                  enabled: enabled,
-                  maxLength: 500,
-                  minLines: 2,
-                  maxLines: 5,
-                  decoration: const InputDecoration(
-                    labelText: 'Thông tin ghi trên toa',
-                    counterText: '',
+                if (uncertain) ...[
+                  Text(
+                    'Máy đọc chưa chắc chắn. Đối chiếu từng ô với ảnh toa.',
+                    style: serif(13, color: T.amber),
                   ),
+                  const SizedBox(height: 8),
+                ],
+                RxFieldsEditor(
+                  rx: line.rx,
+                  keyPrefix: 'rx-draft-$index',
+                  enabled: enabled,
                 ),
                 const SizedBox(height: 8),
                 Align(
@@ -1185,8 +1208,17 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
                       Text(switch (line.classification) {
                         'OTC' => 'Có thể mua online',
                         'ETC' => 'Mua tại quầy. Mang theo toa thuốc.',
+                        'NONE' => 'Dược sĩ không bán thuốc này. Xem lời nhắn của dược sĩ.',
                         _ => 'Chưa xác định được thuốc',
-                      }, style: serif(14, color: T.n700))
+                      }, style: serif(14, color: T.n700)),
+                    // DFOI-496 AC4: liều vẫn hiện sau khi dược sĩ đã xem.
+                    if (line.rx case final rx? when !rx.isEmpty)
+                      RxFacts(
+                        rx,
+                        original: line.rxOriginal,
+                        reason: line.rxReason,
+                        flagUncertain: !request.reviewed,
+                      )
                     else if (line.details case final details?
                         when details.trim().isNotEmpty)
                       Text(details, style: serif(14, color: T.n700)),

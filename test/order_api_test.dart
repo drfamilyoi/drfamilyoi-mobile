@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_rx.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -154,11 +155,40 @@ void main() {
       baseUrl: Uri.parse('https://be.test'),
       identity: () => const ConsultationIdentity('ph', 'tok'),
     );
-    await api.price('o1', [(id: 'i1', unitPriceVnd: 50000, available: true), (id: 'i2', unitPriceVnd: null, available: false)], 10000);
+    await api.price('o1', [
+      (id: 'i1', unitPriceVnd: 50000, available: true, rx: const Rx(dose: 1, doseUnit: 'viên', days: 5), rxReason: 'Uống no'),
+      (id: 'i2', unitPriceVnd: null, available: false, rx: null, rxReason: null),
+    ], 10000);
     expect(sent.url.path, '/api/v1/orders/o1/price');
     expect(jsonDecode(sent.body), {
-      'items': [{'id': 'i1', 'unitPriceVnd': 50000, 'available': true}, {'id': 'i2', 'available': false}],
+      'items': [
+        {'id': 'i1', 'unitPriceVnd': 50000, 'available': true,
+         'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5}, 'rxReason': 'Uống no'},
+        {'id': 'i2', 'available': false},
+      ],
       'deliveryFeeVnd': 10000,
     });
+  });
+
+  test('DFOI-498: delivery fee is 0 to 100.000 ₫', () {
+    const message = 'Nhập phí giao hàng từ 0 đến 100.000 ₫.';
+    expect(deliveryFeeError('0'), isNull);
+    expect(deliveryFeeError(' 100000 '), isNull);
+    expect(deliveryFeeError('100001'), message);
+    expect(deliveryFeeError('-1'), message);
+    expect(deliveryFeeError(''), message);
+    expect(deliveryFeeError(null), message);
+    expect(deliveryFeeError('10.000'), message);
+  });
+
+  test('DFOI-497: items parse rx, the original and the reason', () {
+    final item = OrderItem.fromJson({
+      'id': 'i1', 'name': 'A', 'quantity': 1,
+      'rx': {'days': 5}, 'rxOriginal': {'days': 7}, 'rxReason': 'Toa ghi 5 ngày',
+    });
+    expect(item.rx, const Rx(days: 5));
+    expect(item.rxOriginal, const Rx(days: 7));
+    expect(item.rxReason, 'Toa ghi 5 ngày');
+    expect(OrderItem.fromJson({'id': 'i2', 'name': 'B', 'quantity': 1, 'rx': null}).rx, isNull);
   });
 }

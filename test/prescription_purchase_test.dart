@@ -7,6 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_ser
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart'
@@ -68,6 +69,9 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
           classification: 'OTC',
           packaging: 'Hộp 10 viên',
           unitPriceVnd: 25000,
+          rx: Rx(dose: 1, doseUnit: 'viên', days: 5, uncertain: true),
+          rxOriginal: Rx(dose: 1, doseUnit: 'viên', days: 7),
+          rxReason: 'Toa ghi 5 ngày',
         ),
         PrescriptionLine(
           name: 'Thuốc ETC đã xác nhận',
@@ -482,22 +486,106 @@ void main() {
       await tester.ensureVisible(title);
       await tester.tap(title);
       await tester.pumpAndSettle();
-      final fields = find.byType(TextField);
-      expect(fields, findsNWidgets(2));
+      final nameField = find.byKey(const ValueKey('rx-draft-name-0'));
+      final strengthField = find.byKey(const ValueKey('rx-draft-0-strength'));
+      expect(nameField, findsOneWidget);
       expect(
-        tester.getRect(fields.last).top - tester.getRect(fields.first).bottom,
+        tester.getRect(strengthField).top - tester.getRect(nameField).bottom,
         greaterThanOrEqualTo(16),
       );
+      expect(tester.widget<TextField>(strengthField).controller!.text, '10mg');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-dose'))).controller!.text, '1');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-dose-unit'))).controller!.text, 'viên');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-times'))).controller!.text, isEmpty);
 
-      await tester.enterText(fields.first, replacement);
+      await tester.enterText(nameField, replacement);
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Gửi dược sĩ miễn phí'));
       await tester.pumpAndSettle();
       expect(api.submitted?.single.name, replacement);
+      expect(api.submitted?.single.rx?.dose, 1);
+      expect(api.submitted?.single.rx?.instructions, 'Uống sáng');
+      expect(api.submitted?.single.details, contains('Liều mỗi lần: 1 viên'));
       expect(sent, isTrue);
       expect(find.text('Mua thuốc theo toa'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('DFOI-496/497: a line carries rx, the original and the change reason', () {
+    final line = PrescriptionLine.fromJson({
+      'name': 'Amoxicillin 500mg',
+      'details': 'Liều mỗi lần: 1 viên',
+      'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5},
+      'rxOriginal': {'dose': 1, 'doseUnit': 'viên', 'days': 7},
+      'rxChange': {'reason': 'Toa ghi 5 ngày', 'by': 'ph', 'at': '2026-12-04T03:00:00Z'},
+    });
+    expect(line.rx, const Rx(dose: 1, doseUnit: 'viên', days: 5));
+    expect(line.rxOriginal, const Rx(dose: 1, doseUnit: 'viên', days: 7));
+    expect(line.rxReason, 'Toa ghi 5 ngày');
+    expect(line.transcription, {
+      'name': 'Amoxicillin 500mg',
+      'details': 'Liều mỗi lần: 1 viên',
+      'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5},
+    });
+    expect(const PrescriptionLine(name: 'Cũ', details: 'Chỉ có chữ').transcription,
+        {'name': 'Cũ', 'details': 'Chỉ có chữ'});
+  });
+
+  testWidgets('DFOI-496: an uncertain OCR line is flagged before expanding', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: _PrescriptionApi(),
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => OcrResult(
+          drugs: [
+            OcrDrug(name: 'Thuốc mờ', dosage: '', instructions: '', confidence: 0.4, isLowConfidence: true),
+          ],
+          sourceInfo: '',
+          rawText: '',
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rx-draft-uncertain-0')), findsOneWidget);
+  });
+
+  testWidgets('DFOI-496: an invalid dose blocks sending and names the line', (tester) async {
+    final api = _PrescriptionApi();
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: api,
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => _scanResult('Paracetamol'),
+      ),
+    ));
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paracetamol'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('rx-draft-0-dose')), '0');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dòng "Paracetamol": Liều mỗi lần phải lớn hơn 0'), findsOneWidget);
+    expect(api.submitted, isNull);
+  });
+
+  testWidgets('DFOI-496/497: the result keeps the dosage and shows the change', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionRequestsPage(api: _PrescriptionApi()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đã có phản hồi'));
+    await tester.pumpAndSettle();
+    final change = find.text('Số ngày dùng: 7 ngày → 5 ngày');
+    await tester.ensureVisible(change);
+    expect(change, findsOneWidget);
+    expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
+    // Đã có kết quả: không còn cờ "máy đọc chưa chắc".
+    expect(find.byKey(const ValueKey('rx-uncertain')), findsNothing);
+  });
 }

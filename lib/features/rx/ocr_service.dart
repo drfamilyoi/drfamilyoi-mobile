@@ -215,6 +215,9 @@ class OcrResult {
 // Hàm lượng ngay sau số: "500mg", "5 mg", "100UI/ml", "0,5%". Không có chữ/số liền sau đơn vị,
 // nên giờ "10g30" không phải hàm lượng. "viên" là số lượng, không phải hàm lượng.
 final _strength = RegExp(r'\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|ml|g|ui|iu|%)(?![a-zà-ỹ\d])');
+
+/// DFOI-496: hàm lượng ghi trong tên thuốc ("Amoxicillin 500mg" → "500mg"), null khi không có.
+String? ocrStrength(String name) => _strength.firstMatch(name.toLowerCase())?[0];
 // Sau số thứ tự, những chữ này mở đầu dòng hướng dẫn hoặc số lượng ("2 lần…", "20 Viên Uống"),
 // không phải tên thuốc. Có cả chữ mất dấu (ML Kit hay đọc rớt dấu).
 final _notDrugStart = RegExp(
