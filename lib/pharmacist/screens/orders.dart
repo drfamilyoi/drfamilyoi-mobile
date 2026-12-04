@@ -1346,12 +1346,7 @@ class _PriceState extends State<P60PriceOrder> {
               controller: _fee,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'Phí giao hàng (₫)'),
-              validator: (value) {
-                final fee = int.tryParse(value?.trim() ?? '');
-                return fee == null || fee < 0 || fee > 1000000
-                    ? 'Nhập phí giao hàng từ 0 đến 1.000.000 ₫.'
-                    : null;
-              },
+              validator: deliveryFeeError,
             ),
           const SizedBox(height: 20),
           Btn(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../features/consultation/consultation_workspace_navigation.dart';
+import '../../features/orders/order_api.dart' show deliveryFeeError;
 import '../../features/orders/prescription_purchase.dart';
 import '../../prototype/design.dart'
     show ClinicalConfirmation, PrimaryButton, showClinicalConfirmation;
@@ -428,12 +429,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               if (_editable)
                 TextFormField(
                   key: const ValueKey('rx-quote-delivery'),
-                  validator: (value) => _amountError(
-                    value,
-                    0,
-                    1000000,
-                    'Nhập phí giao hàng từ 0 đến 1.000.000 ₫.',
-                  ),
+                  validator: deliveryFeeError,
                   controller: _deliveryFee,
                   onChanged: _draftChanged,
                   enabled: !_busy,

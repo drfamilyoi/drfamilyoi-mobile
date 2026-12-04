@@ -602,4 +602,26 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls, ['price:i1=50000:10000']);
   });
+
+  testWidgets('DFOI-498: p60 rejects a delivery fee above 100.000 ₫', (t) async {
+    final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED'),
+      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true}]}));
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
+    await t.enterText(find.byKey(const ValueKey('p60-fee')), '100001');
+    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    await t.pumpAndSettle();
+    expect(find.text('Nhập phí giao hàng từ 0 đến 100.000 ₫.'), findsOneWidget);
+    expect(api.calls, isEmpty);
+
+    await t.enterText(find.byKey(const ValueKey('p60-fee')), '100000');
+    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    await t.pumpAndSettle();
+    expect(api.calls, ['price:i1=50000:100000']);
+  });
 }
