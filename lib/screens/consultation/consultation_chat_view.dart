@@ -500,7 +500,7 @@ class _ChatState extends State<PatientConsultationChatView>
     final active =
         _destinationValid && controller.canCompose && controller.error == null;
     final name = session == null ? 'Cuộc tư vấn' : pharmacistTitle(session.pharmacistName);
-    final words = name
+    final words = (session?.pharmacistName ?? name)
         .trim()
         .split(RegExp(r'\s+'))
         .where((s) => s.isNotEmpty)

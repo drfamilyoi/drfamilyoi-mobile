@@ -223,8 +223,12 @@ void main() {
         _touchTarget(t, message);
         _touchTarget(t, book);
         if (scale <= 1.3) {
-          // Hai nút cùng hàng, nút chính bên trái.
-          expect(t.getRect(message).right, lessThanOrEqualTo(t.getRect(book).left));
+          // "Gọi ngay" và "Nhắn ngay" cùng hàng (gọi bên trái), "Đặt lịch" ở hàng dưới.
+          final call = find.byKey(ValueKey('call-$id'));
+          if (call.evaluate().isNotEmpty) {
+            expect(t.getRect(call).right, lessThanOrEqualTo(t.getRect(message).left));
+          }
+          expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
         } else {
           expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
         }
