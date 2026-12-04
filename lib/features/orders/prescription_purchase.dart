@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' show ClientException;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'prescription_rx.dart';
+
 const prescriptionPurchaseNewPush = 'PRESCRIPTION_PURCHASE_NEW';
 const prescriptionPurchaseInboxRoute = 'p59-prescriptions';
 const prescriptionPurchaseReviewedPush = 'PRESCRIPTION_PURCHASE_REVIEWED';
@@ -28,6 +30,9 @@ class PrescriptionLine {
     this.strength,
     this.packaging,
     this.unitPriceVnd,
+    this.rx,
+    this.rxOriginal,
+    this.rxReason,
   });
 
   final String name;
@@ -39,6 +44,13 @@ class PrescriptionLine {
       packaging;
 
   final int? unitPriceVnd;
+
+  /// DFOI-496: liều từng trường; null với toa gửi trước 180.
+  final Rx? rx;
+
+  /// DFOI-497: liều trước khi dược sĩ chỉnh, và lý do (null khi chưa chỉnh).
+  final Rx? rxOriginal;
+  final String? rxReason;
 
   bool get canAddToCart => classification == 'OTC';
 
@@ -52,15 +64,27 @@ class PrescriptionLine {
         strength: json['strength'] as String?,
         packaging: json['packaging'] as String?,
         unitPriceVnd: (json['unitPriceVnd'] as num?)?.toInt(),
+        rx: Rx.tryParse(json['rx']),
+        rxOriginal: Rx.tryParse(json['rxOriginal']),
+        rxReason: switch (json['rxChange']) {
+          {'reason': final String reason} => reason,
+          _ => null,
+        },
       );
 
-  Map<String, String?> get transcription => {'name': name, 'details': details};
+  Map<String, Object?> get transcription => {
+    'name': name,
+    'details': details,
+    if (rx case final value? when !value.isEmpty || value.uncertain) 'rx': value.toJson(),
+  };
 }
 
 typedef PrescriptionReviewLine = ({
   String classification,
   String? packaging,
   int? unitPriceVnd,
+  Rx? rx,
+  String? rxReason,
 });
 
 class PrescriptionRequest {
@@ -307,6 +331,8 @@ class PrescriptionPurchaseApi {
               'classification': line.classification,
               'packaging': ?line.packaging,
               'unitPriceVnd': ?line.unitPriceVnd,
+              'rx': ?line.rx?.toJson(),
+              'rxReason': ?line.rxReason,
             },
         ],
         'p_delivery_fee_vnd': deliveryFeeVnd,

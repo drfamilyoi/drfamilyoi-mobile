@@ -166,6 +166,8 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             unitPriceVnd: decision == 'OTC'
                 ? int.parse(_prices[index].text.trim())
                 : null,
+            rx: null,
+            rxReason: null,
           ),
     ];
     if (!release) {

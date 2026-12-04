@@ -7,6 +7,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_ser
 import 'package:drfamilyoi_mobile_pharmacist/features/notifications/inbox.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/cart.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/orders/prescription_purchase.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart'
@@ -500,4 +501,24 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('DFOI-496/497: a line carries rx, the original and the change reason', () {
+    final line = PrescriptionLine.fromJson({
+      'name': 'Amoxicillin 500mg',
+      'details': 'Liều mỗi lần: 1 viên',
+      'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5},
+      'rxOriginal': {'dose': 1, 'doseUnit': 'viên', 'days': 7},
+      'rxChange': {'reason': 'Toa ghi 5 ngày', 'by': 'ph', 'at': '2026-12-04T03:00:00Z'},
+    });
+    expect(line.rx, const Rx(dose: 1, doseUnit: 'viên', days: 5));
+    expect(line.rxOriginal, const Rx(dose: 1, doseUnit: 'viên', days: 7));
+    expect(line.rxReason, 'Toa ghi 5 ngày');
+    expect(line.transcription, {
+      'name': 'Amoxicillin 500mg',
+      'details': 'Liều mỗi lần: 1 viên',
+      'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5},
+    });
+    expect(const PrescriptionLine(name: 'Cũ', details: 'Chỉ có chữ').transcription,
+        {'name': 'Cũ', 'details': 'Chỉ có chữ'});
+  });
 }
