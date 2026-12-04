@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
 import '../../features/orders/order_api.dart' show deliveryFeeError;
 import '../../features/orders/prescription_purchase.dart';
+import '../../features/orders/prescription_rx.dart';
 import '../../prototype/design.dart'
     show ClinicalConfirmation, PrimaryButton, showClinicalConfirmation;
 import '../../screens/orders/prescription_purchase.dart'
@@ -584,7 +585,9 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
           if (line.strength case final strength?
               when strength.trim().isNotEmpty)
             Text(strength, style: serif(14, color: T.n700)),
-          if (line.details case final details? when details.trim().isNotEmpty)
+          if (line.rx case final rx? when !rx.isEmpty || rx.uncertain)
+            RxFacts(rx, original: line.rxOriginal, reason: line.rxReason)
+          else if (line.details case final details? when details.trim().isNotEmpty)
             Text(details, style: serif(14, color: T.n700)),
           const SizedBox(height: 8),
           if (!_editable || counterOnly)

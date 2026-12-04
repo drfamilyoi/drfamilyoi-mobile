@@ -3,6 +3,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_ser
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_chat_widgets.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/order_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_purchase.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/orders.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/prescription_purchase.dart';
 import 'package:flutter/material.dart';
@@ -623,5 +624,28 @@ void main() {
     await t.tap(find.byKey(const ValueKey('p60-submit')));
     await t.pumpAndSettle();
     expect(api.calls, ['price:i1=50000:100000']);
+  });
+
+  testWidgets('DFOI-496: review shows each prescription field and the OCR doubt', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: PrescriptionReviewDetail(
+      request: PrescriptionRequest(
+        id: 'review', status: 'REVIEWING', createdAt: DateTime(2026, 12, 4),
+        lines: const [
+          PrescriptionLine(name: 'Amoxicillin 500mg',
+              rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7, uncertain: true)),
+          PrescriptionLine(name: 'Toa cũ', details: 'Ngày 2 viên'),
+        ],
+      ),
+      api: _FakePrescriptionInbox(),
+    ))));
+    await t.pumpAndSettle();
+    expect(find.text('Số lần mỗi ngày'), findsOneWidget);
+    expect(find.text('3 lần'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-uncertain')), findsOneWidget);
+    expect(find.text('Ngày 2 viên'), findsOneWidget);
   });
 }

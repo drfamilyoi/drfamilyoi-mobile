@@ -69,6 +69,9 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
           classification: 'OTC',
           packaging: 'Hộp 10 viên',
           unitPriceVnd: 25000,
+          rx: Rx(dose: 1, doseUnit: 'viên', days: 5, uncertain: true),
+          rxOriginal: Rx(dose: 1, doseUnit: 'viên', days: 7),
+          rxReason: 'Toa ghi 5 ngày',
         ),
         PrescriptionLine(
           name: 'Thuốc ETC đã xác nhận',
@@ -569,5 +572,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Dòng "Paracetamol": Liều mỗi lần phải lớn hơn 0'), findsOneWidget);
     expect(api.submitted, isNull);
+  });
+
+  testWidgets('DFOI-496/497: the result keeps the dosage and shows the change', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionRequestsPage(api: _PrescriptionApi()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đã có phản hồi'));
+    await tester.pumpAndSettle();
+    final change = find.text('Số ngày dùng: 7 ngày → 5 ngày');
+    await tester.ensureVisible(change);
+    expect(change, findsOneWidget);
+    expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
+    // Đã có kết quả: không còn cờ "máy đọc chưa chắc".
+    expect(find.byKey(const ValueKey('rx-uncertain')), findsNothing);
   });
 }

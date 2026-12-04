@@ -1208,8 +1208,17 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
                       Text(switch (line.classification) {
                         'OTC' => 'Có thể mua online',
                         'ETC' => 'Mua tại quầy. Mang theo toa thuốc.',
+                        'NONE' => 'Dược sĩ không bán thuốc này. Xem lời nhắn của dược sĩ.',
                         _ => 'Chưa xác định được thuốc',
-                      }, style: serif(14, color: T.n700))
+                      }, style: serif(14, color: T.n700)),
+                    // DFOI-496 AC4: liều vẫn hiện sau khi dược sĩ đã xem.
+                    if (line.rx case final rx? when !rx.isEmpty)
+                      RxFacts(
+                        rx,
+                        original: line.rxOriginal,
+                        reason: line.rxReason,
+                        flagUncertain: !request.reviewed,
+                      )
                     else if (line.details case final details?
                         when details.trim().isNotEmpty)
                       Text(details, style: serif(14, color: T.n700)),
