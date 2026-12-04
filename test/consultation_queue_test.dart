@@ -479,7 +479,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Patient'), findsOneWidget);
+      expect(find.text('BN. Patient'), findsOneWidget);
       expect(find.text('Manual note'), findsOneWidget);
       expect(find.textContaining('1 phút'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('detail-$id')));

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/consultation/plan_call_api.dart';
+import '../data/patient_brief.dart';
 import '../design.dart';
 import 'request_summary.dart';
 
@@ -175,6 +176,7 @@ class PlanCallInboxState extends State<PlanCallInbox> {
         attachmentCount: item.attachmentCount,
         mode: item.paid ? 'Đã thanh toán' : item.free ? 'Miễn phí, nhắn tin và gọi thoại' : 'Trừ 1 lượt của gói',
         footnote: item.free || item.paid ? null : 'Nhận là mở phiên tư vấn, người dùng bị trừ 1 lượt.',
+        brief: PatientBriefs.of(item.id),
       );
 
   Future<void> _detail(PlanCallPendingItem item) async {

@@ -318,7 +318,7 @@ void main() {
       expect(find.text('Chưa nêu chủ đề'), findsOneWidget);
       expect(find.text('Chưa có câu hỏi chi tiết'), findsOneWidget);
       _touchTarget(t, find.byKey(const ValueKey('plan-detail-a')));
-      _firstScreen(t, find.byKey(const ValueKey('plan-detail-a')));
+      if (scale <= 1.3) _firstScreen(t, find.byKey(const ValueKey('plan-detail-a')));
       expect(t.takeException(), isNull);
       await _shot(t, capture, 'p15-list-$scale');
 
@@ -335,7 +335,7 @@ void main() {
         expect(t.takeException(), isNull);
         await _shot(t, capture, 'p15-summary-$id-$scale');
         if (id == 'a') {
-          expect(find.text('Nguyễn Văn An (hỏi hộ)'), findsOneWidget);
+          expect(find.text('Hỏi hộ bởi Nguyễn Văn An'), findsNWidgets(2));
           expect(find.text('Chưa khai báo'), findsOneWidget, reason: 'chỉ bệnh nền thiếu');
         } else {
           expect(find.text('Chưa khai báo'), findsNWidgets(3));

@@ -1,3 +1,4 @@
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/patient_brief.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/request_summary.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,5 +26,30 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('0 phút 8 giây'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('card shows the full name, age and gender up top', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: WaitingRequestCard(
+            request: WaitingRequest(
+              id: 'r1',
+              patientName: 'Nguyễn Thị Minh Khai Phương Thảo',
+              topic: 'Liều dùng',
+              waitingSeconds: 5,
+              brief: Future.value(const PatientBrief(age: 32, gender: 'FEMALE')),
+            ),
+            detailKey: const ValueKey('d'),
+            onDetail: () {},
+          ),
+        ),
+      ),
+    ));
+    await t.pump();
+    expect(find.text('BN. Nguyễn Thị Minh Khai Phương Thảo'), findsOneWidget);
+    expect(find.text('32 tuổi, Nữ'), findsOneWidget);
+    await t.pumpWidget(const SizedBox()); // stop the 1 s timer
   });
 }

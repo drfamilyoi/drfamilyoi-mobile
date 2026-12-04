@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../features/consultation/consultation_models.dart' show RequestDeclarations;
+import '../../features/consultation/consultation_names.dart';
+import '../data/patient_brief.dart';
 import '../design.dart';
 
 /// Kết quả của bản tóm tắt.
@@ -34,6 +36,8 @@ class WaitingRequest {
   /// Dòng nhắc ở cuối bản tóm tắt.
   final String? footnote;
 
+  final Future<PatientBrief?>? brief;
+
   const WaitingRequest({
     required this.id,
     required this.patientName,
@@ -48,6 +52,7 @@ class WaitingRequest {
     this.attachmentGallery,
     this.mode,
     this.footnote,
+    this.brief,
   });
 
   int get waitingNow {
@@ -149,6 +154,42 @@ class _Field extends StatelessWidget {
   }
 }
 
+/// Tên đầy đủ + "32 tuổi, Nam" (178). Không biết tuổi/giới thì chỉ còn tên.
+class _Who extends StatelessWidget {
+  final WaitingRequest request;
+  final double avatar;
+  const _Who(this.request, {this.avatar = 44});
+  @override
+  Widget build(BuildContext context) {
+    final r = request;
+    final requester = r.declarations.requesterName;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Avatar(_initials(r.patientName), size: avatar, url: r.patientAvatarUrl),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(patientTitle(r.patientName), style: serif(16, weight: FontWeight.w700, height: 1.3)),
+              FutureBuilder<PatientBrief?>(
+                future: r.brief,
+                builder: (_, snap) => switch (snap.data?.label) {
+                  final label? => Text(label, style: serif(14, color: T.n700)),
+                  null => const SizedBox.shrink(),
+                },
+              ),
+              if (requester != null)
+                Text('Hỏi hộ bởi $requester', style: serif(13, color: T.n700)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Thẻ ca chờ: chủ đề, câu hỏi tóm tắt, thời gian chờ, ảnh toa. Một nút "Xem chi tiết".
 class WaitingRequestCard extends StatelessWidget {
   final WaitingRequest request;
@@ -178,18 +219,19 @@ class WaitingRequestCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _Who(r),
+          const SizedBox(height: 12),
           Text(r.topicText, style: serif(16, weight: FontWeight.w700, height: 1.35)),
           const SizedBox(height: 4),
           Text(
             (note?.isNotEmpty ?? false) ? note! : 'Chưa có câu hỏi chi tiết',
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: serif(14, height: 1.5, color: (note?.isNotEmpty ?? false) ? T.n800 : T.n600),
           ),
           const SizedBox(height: 10),
           const Divider(height: 1, color: T.n200),
           const SizedBox(height: 4),
-          _Field('Người cần tư vấn', Text(r.patientName)),
           _Field(
             'Thời gian chờ',
             _WaitingTime(r, serif(13.5, weight: FontWeight.w600, color: T.amber, tabular: true)),
@@ -199,6 +241,7 @@ class WaitingRequestCard extends StatelessWidget {
           else if (r.attachmentCounter case final counter?)
             counter((count) => _Field('Ảnh toa, tệp', Text(_filesText(count)))),
           if (r.mode case final mode?) _Field('Hình thức', Text(mode)),
+          if (r.declarations.allergies case final a?) _Field('Dị ứng', Text(a)),
           const SizedBox(height: 10),
           Btn.outline(
             busy ? 'Đang xử lý…' : 'Xem chi tiết',
@@ -308,17 +351,7 @@ class _Summary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _group('Người cần tư vấn', [
-                    Row(
-                      children: [
-                        Avatar(_initials(r.patientName), size: 40, url: r.patientAvatarUrl),
-                        const SizedBox(width: 12),
-                        Expanded(child: Text(r.patientName, style: serif(16, weight: FontWeight.w700))),
-                      ],
-                    ),
-                    if (d.requesterName case final requester?) ...[
-                      const SizedBox(height: 10),
-                      _Field('Người gửi yêu cầu', Text('$requester (hỏi hộ)')),
-                    ],
+                    _Who(r, avatar: 48),
                   ]),
                   const SizedBox(height: 14),
                   const Divider(height: 1, color: T.n200),
