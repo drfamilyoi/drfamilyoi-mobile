@@ -596,10 +596,10 @@ void main() {
       // Chưa có chủ đề: nút mờ, bấm không có gì xảy ra.
       expect(tester
             .widget<PrimaryButton>(
-              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+              find.ancestor(of: find.text('Tiếp tục thanh toán 45.000₫'), matching: find.byType(PrimaryButton)),
             )
             .onTap, isNull);
-      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
       expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
       expect(repo.creates, 0);
       await tester.enterText(
@@ -610,7 +610,7 @@ void main() {
         find.byKey(const ValueKey('consultation-note')),
         'x' * 2001,
       );
-      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
       expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);
       expect(find.text('2/200'), findsOneWidget);
       // Sheet không có nút Đóng: vuốt thanh kéo xuống.
@@ -691,7 +691,7 @@ void main() {
       find.byKey(const ValueKey('consultation-note')),
       'Ghi chú',
     );
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     expect(find.byType(ConsultationPaymentView), findsOneWidget);
     Navigator.of(tester.element(find.byType(ConsultationPaymentView))).pop();
     await tester.pumpAndSettle();
@@ -704,7 +704,7 @@ void main() {
     expect(text('consultation-topic'), 'Liều dùng');
     expect(text('consultation-note'), 'Ghi chú');
     // Trả xong: vào màn chờ, bản nháp bị xoá.
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     await payThrough(tester);
     expect(
       tester
@@ -730,7 +730,7 @@ void main() {
       find.byKey(const ValueKey('consultation-topic')),
       'Liều dùng',
     );
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     await payThrough(tester);
     expect(
       tester
@@ -1025,12 +1025,12 @@ void main() {
             'Tôi muốn hỏi về cách dùng thuốc cùng bữa ăn',
           );
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
+          await tester.ensureVisible(find.text('Tiếp tục thanh toán 45.000₫'));
           await tester.pumpAndSettle();
           await shot('sheet-keyboard-360x640-1.3');
           tester.view.resetViewInsets();
           await tester.pumpAndSettle();
-          await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+          await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
           await shot('pay-360x640-1.3');
         }
         await stop(tester);
