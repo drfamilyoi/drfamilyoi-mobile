@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/backend.dart' show PharmError;
+import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dart' show PharmacistDutyState;
 
 /// App gốc thu nhỏ: cùng [rootNavigatorKey] và [rootRouteObserver] như
 /// `DrFamilyOiApp`, nhưng route chỉ là một dòng chữ.
@@ -193,5 +195,98 @@ void main() {
     rootNavigatorKey.currentState!.pop();
     await tester.pumpAndSettle();
     expect(_top(), 's02');
+  });
+
+  // Dược sĩ đang trong ca bấm Đăng xuất: hỏi trước, đồng ý thì ra ca rồi mới đăng xuất.
+  group('pharmacist on shift', () {
+    Future<List<String>> run(
+      WidgetTester tester, {
+      required PharmacistDutyState duty,
+      required String tap,
+      Object? stopError,
+    }) async {
+      final calls = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: rootNavigatorKey,
+        navigatorObservers: [rootRouteObserver],
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => confirmSignOutEverywhere(
+                context,
+                pharmacist: true,
+                readDuty: () async => duty,
+                stopDuty: () async {
+                  calls.add('stop');
+                  if (stopError != null) throw stopError;
+                },
+              ),
+              child: const Text('Logout'),
+            ),
+          ),
+        ),
+        routes: {'s02': (_) => const Scaffold(body: Text('signed out'))},
+      ));
+      await tester.tap(find.text('Logout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tap));
+      await tester.pumpAndSettle();
+      if (find.text('signed out').evaluate().isNotEmpty) calls.add('signed out');
+      return calls;
+    }
+
+    for (final duty in [PharmacistDutyState.on, PharmacistDutyState.confirm]) {
+      testWidgets('$duty: warns, ends the shift, then signs out', (tester) async {
+        await tester.pumpWidget(const SizedBox());
+        final calls = <String>[];
+        final pending = run(tester, duty: duty, tap: 'Ra ca và đăng xuất');
+        calls.addAll(await pending);
+        expect(calls, ['stop', 'signed out']);
+      });
+    }
+
+    testWidgets('dialog text says logging out ends the shift', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        navigatorKey: rootNavigatorKey,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => confirmSignOutEverywhere(context,
+                  pharmacist: true, readDuty: () async => PharmacistDutyState.on, stopDuty: () async {}),
+              child: const Text('Logout'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Logout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bạn đang trong ca trực'), findsOneWidget);
+      expect(find.text('Đăng xuất sẽ kết thúc ca trực của bạn. Bạn có muốn tiếp tục?'), findsOneWidget);
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('cancel keeps the shift and the session', (tester) async {
+      expect(await run(tester, duty: PharmacistDutyState.on, tap: 'Hủy'), isEmpty);
+      expect(find.text('Logout'), findsOneWidget);
+    });
+
+    testWidgets('ending the shift fails: stays signed in', (tester) async {
+      final calls = await run(tester,
+          duty: PharmacistDutyState.on,
+          tap: 'Ra ca và đăng xuất',
+          stopError: const PharmError('Hãy ra ca trên thiết bị đang giữ ca.'));
+      expect(calls, ['stop']);
+      expect(find.text('Logout'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    for (final duty in [PharmacistDutyState.off, PharmacistDutyState.otherDevice]) {
+      testWidgets('$duty: plain logout, no shift change', (tester) async {
+        final calls = await run(tester, duty: duty, tap: 'Đăng xuất');
+        expect(calls, ['signed out']);
+        expect(find.text('Bạn đang trong ca trực'), findsNothing);
+      });
+    }
   });
 }
