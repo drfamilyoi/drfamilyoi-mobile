@@ -65,6 +65,7 @@ class FakeBookings implements BookingRepository {
   ConsultationFailure? createFailure, acceptFailure;
   ConsultationFee? fee;
   final created = <String>[];
+  final createdFiles = <List<String>>[];
   Booking current = booking(BookingStatus.requested);
   List<Booking> items = [booking(BookingStatus.requested)];
 
@@ -78,8 +79,10 @@ class FakeBookings implements BookingRepository {
   }
 
   @override
-  Future<Booking> create(String pharmacistId, String startsAt, String topic, String? note) async {
+  Future<Booking> create(String pharmacistId, String startsAt, String topic, String? note,
+      {List<String> attachmentIds = const []}) async {
     creates.add((pharmacistId, startsAt, topic, note));
+    createdFiles.add(attachmentIds);
     created.add(startsAt);
     final failure = createFailure;
     createFailure = null;
@@ -236,6 +239,20 @@ void main() {
       'topic': 'Insulin',
       'requestNote': null,
     });
+    // DFOI-495: tệp ghi chú đi cùng yêu cầu đặt lịch (lượt / 0₫).
+    await expectLater(
+      repo.createQuoted(fixtures.pharmacist, '2026-10-16T09:00:00.000+07:00', 'Insulin', null,
+          priceVersion: 3, attachmentIds: ['f1', 'f2']),
+      throwsA(isA<ConsultationFailure>()),
+    );
+    expect(jsonDecode(seen[2].split(' ').skip(2).join(' ')), {
+      'pharmacistId': fixtures.pharmacist,
+      'startsAt': '2026-10-16T09:00:00.000+07:00',
+      'topic': 'Insulin',
+      'requestNote': null,
+      'priceVersion': 3,
+      'attachmentIds': ['f1', 'f2'],
+    });
     expect(bookingError(const ConsultationFailure(409, 4101)), 'Khung giờ này vừa có người đặt. Chọn khung khác.');
     expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
   });
@@ -303,12 +320,13 @@ void main() {
     const label = 'Đặt lịch · Dùng lượt gói';
     expect(find.text(label), findsOneWidget);
     expect(find.textContaining('Dùng lượt gói'), findsNWidgets(2)); // dòng thông tin + nút
-    expect(find.byType(NoteAttachmentPicker), findsNothing);
+    expect(find.byType(NoteAttachmentPicker), findsOneWidget); // DFOI-495: lịch bằng lượt cũng gửi kèm tệp
     expect(find.byKey(const ValueKey('s55-plan-hint')), findsNothing);
     await tester.ensureVisible(find.text(label));
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
     expect(repo.creates.single, (fixtures.pharmacist, '2026-10-14T11:00:00+07:00', 'Insulin', null));
+    expect(repo.createdFiles.single, isEmpty);
     expect(find.text('Đã gửi yêu cầu đặt lịch · giữ 1 lượt'), findsOneWidget);
     expect(find.text('route s51 null'), findsOneWidget);
     expect(find.byType(ConsultationPaymentView), findsNothing);

@@ -110,12 +110,15 @@ class BookingList {
 
 abstract interface class BookingRepository {
   Future<BookingSlots> slots(String pharmacistId);
+
+  /// [attachmentIds]: tệp ghi chú đã tải lên (DFOI-495, 176) — máy chủ gắn vào lịch hẹn cùng giao dịch.
   Future<Booking> create(
     String pharmacistId,
     String startsAt,
     String topic,
-    String? note,
-  );
+    String? note, {
+    List<String> attachmentIds = const [],
+  });
 
   /// [status] null = mọi trạng thái; [sort] là `startsAt` hoặc `createdAt`.
   Future<BookingList> list({BookingStatus? status, String sort = 'startsAt'});
@@ -153,8 +156,9 @@ class HttpBookingRepository implements BookingRepository, ClosedBookingPageSourc
     String pharmacistId,
     String startsAt,
     String topic,
-    String? note,
-  ) => createQuoted(pharmacistId, startsAt, topic, note);
+    String? note, {
+    List<String> attachmentIds = const [],
+  }) => createQuoted(pharmacistId, startsAt, topic, note, attachmentIds: attachmentIds);
 
   Future<Booking> createQuoted(
     String pharmacistId,
@@ -162,6 +166,7 @@ class HttpBookingRepository implements BookingRepository, ClosedBookingPageSourc
     String topic,
     String? note, {
     int? priceVersion,
+    List<String> attachmentIds = const [],
   }) => _request(
     'POST',
     '',
@@ -172,6 +177,8 @@ class HttpBookingRepository implements BookingRepository, ClosedBookingPageSourc
       'topic': topic.trim(),
       'requestNote': note == null || note.trim().isEmpty ? null : note.trim(),
       'priceVersion': ?priceVersion,
+      // Không có tệp thì không gửi khoá: BE cũ vẫn nhận như trước.
+      if (attachmentIds.isNotEmpty) 'attachmentIds': attachmentIds,
     },
   );
   @override
