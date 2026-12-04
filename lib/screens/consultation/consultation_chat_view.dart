@@ -18,6 +18,7 @@ import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_names.dart';
+import '../../features/profile/profile_service.dart' show initials;
 
 const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
 
@@ -340,24 +341,47 @@ class _ChatState extends State<PatientConsultationChatView>
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (context) => ClinicalChoiceSheet(
-      title: 'Thông tin phiên',
-      children: [
-        const SizedBox(height: 10),
-        Text(session.pharmacistName, style: serif(18, weight: FontWeight.w700)),
-        if (session.acceptedAt != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
-                style: serif(14, color: T.n700)),
+    builder: (context) {
+      final ended = session.status == ConsultationStatus.completed;
+      final rating = switch (_rated) {
+        true => 'Đã đánh giá',
+        false => 'Chưa đánh giá',
+        null => 'Chưa kiểm tra được',
+      };
+      return ClinicalChoiceSheet(
+        title: 'Thông tin phiên',
+        children: [
+          const SizedBox(height: 10),
+          Row(children: [
+            Avatar(initials(session.pharmacistName), size: 56, url: session.pharmacistAvatarUrl),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Dược sĩ tư vấn', style: serif(13, color: T.n700)),
+                Text(pharmacistTitle(session.pharmacistName),
+                    style: serif(18, weight: FontWeight.w700, height: 1.3)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          microLabel('THỜI GIAN'),
+          const SizedBox(height: 4),
+          ConsultationFactRow('Trạng thái', ended ? 'Đã kết thúc' : 'Đang tư vấn'),
+          ConsultationFactRow(
+            'Bắt đầu lúc',
+            session.acceptedAt == null ? 'Chưa có' : consultationTime(session.acceptedAt!),
           ),
-        const SizedBox(height: 14),
-        _opening(session),
-        if (session.status == ConsultationStatus.completed)
-          for (final (l, v) in consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty))
-            ConsultationFactRow(l, v),
-      ],
-    ),
+          if (ended)
+            for (final (l, v) in consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty))
+              ConsultationFactRow(l, v),
+          if (ended) ConsultationFactRow('Đánh giá', rating),
+          const SizedBox(height: 16),
+          microLabel('YÊU CẦU'),
+          const SizedBox(height: 6),
+          _opening(session),
+        ],
+      );
+    },
   );
 
   Widget _opening(ConsultationSession session) => Container(
@@ -468,7 +492,7 @@ class _ChatState extends State<PatientConsultationChatView>
     final owner = controller;
     final active =
         _destinationValid && controller.canCompose && controller.error == null;
-    final name = session?.pharmacistName ?? 'Cuộc tư vấn';
+    final name = session == null ? 'Cuộc tư vấn' : pharmacistTitle(session.pharmacistName);
     final words = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -548,45 +572,32 @@ class _ChatState extends State<PatientConsultationChatView>
           ),
           if (session != null && _destinationValid && controller.accountValid) ...[
             const SizedBox(width: 6),
-            PopupMenuButton<String>(
-              key: const ValueKey('consultation-menu'),
-              tooltip: 'Tùy chọn phiên',
-              color: T.shell,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-                child: const Icon(PhosphorIconsBold.dotsThreeVertical, size: 22, color: T.ink),
-              ),
-              onSelected: (value) {
-                if (!_current(owner)) return;
-                if (value == 'info') {
-                  _info(owner.current!.session);
-                }
-                if (value == 'end') {
-                  _end();
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'info',
-                  child: Text('Thông tin phiên'),
+            if (active)
+              IconButton(
+                key: const ValueKey('consultation-end'),
+                tooltip: 'Kết thúc phiên',
+                onPressed: _ending ? null : _end,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  backgroundColor: T.redTint,
+                  shape: const CircleBorder(),
                 ),
-                if (active)
-                  PopupMenuItem(
-                    value: 'end',
-                    enabled: !_ending,
-                    key: const ValueKey('consultation-end'),
-                    child: const Text(
-                      'Kết thúc phiên',
-                      style: TextStyle(color: T.red),
-                    ),
-                  ),
-              ],
-            ),
+                icon: const ConsultationExitIcon(color: T.red),
+              )
+            else
+              IconButton(
+                key: const ValueKey('consultation-info'),
+                tooltip: 'Thông tin phiên',
+                onPressed: () {
+                  if (_current(owner) && owner.current != null) _info(owner.current!.session);
+                },
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  backgroundColor: T.shell,
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(PhosphorIconsRegular.info, size: 22, color: T.ink),
+              ),
           ],
         ],
       );

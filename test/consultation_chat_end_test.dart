@@ -233,8 +233,6 @@ void main() {
       expect(input(tester).enabled, isTrue);
       expect(find.byKey(const ValueKey('consultation-rate')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       expect(find.text('Huỷ'), findsOneWidget);
@@ -243,8 +241,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(ends, 0);
 
-      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
@@ -267,8 +263,6 @@ void main() {
 
     testWidgets('a refused end shows the API message and changes nothing', (tester) async {
       await open(tester, ConsultationStatus.active, api(status: 403));
-      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
@@ -283,19 +277,13 @@ void main() {
 
     testWidgets('an unexpected end failure shows a generic message and re-enables "Kết thúc"', (tester) async {
       await open(tester, ConsultationStatus.active, api(body: const <Object>[])); // thân lạ: TypeError
-      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('consultation-end')));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Kết thúc')));
       await tester.pumpAndSettle();
       expect(ends, 1);
       expect(find.text(endFailed), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('consultation-menu')));
-      await tester.pumpAndSettle();
-      expect(tester.widget<PopupMenuItem<String>>(find.byKey(const ValueKey('consultation-end'))).enabled, isTrue);
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(find.byKey(const ValueKey('consultation-end'))).onPressed, isNotNull);
       expect(input(tester).enabled, isTrue);
       expect(rated, isEmpty);
       await tester.pump(const Duration(seconds: 5));

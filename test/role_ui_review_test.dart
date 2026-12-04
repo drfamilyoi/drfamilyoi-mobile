@@ -275,7 +275,7 @@ void main() {
       expect(find.descendant(of: call, matching: find.text('Gọi dược sĩ')), findsOneWidget);
       _touchTarget(t, call);
       _touchTarget(t, find.byKey(const ValueKey('consultation-video-call')));
-      _touchTarget(t, find.byKey(const ValueKey('consultation-menu')));
+      _touchTarget(t, find.byKey(const ValueKey('consultation-end')));
       _firstScreen(t, call);
       expect(t.getRect(call).top, lessThan(_view.height / 3), reason: 'nút gọi nằm ở đầu màn');
       _firstScreen(t, find.byKey(const ValueKey('consultation-message-input')));
