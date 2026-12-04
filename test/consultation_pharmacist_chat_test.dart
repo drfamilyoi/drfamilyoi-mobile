@@ -535,5 +535,21 @@ void main() {
       expect(repo.reads, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets('history (ended) session: patient tabs are grey and disabled, no "Tra dược thư"', (tester) async {
+      repo.value = f.detail(ConsultationStatus.completed);
+      await open(tester, _dest(ConsultationStatus.completed));
+      for (final to in ['p20', 'p21']) {
+        final tab = find.byKey(ValueKey('p19-shortcut-$to'));
+        expect(tester.widget<InkWell>(tab).onTap, isNull);
+        expect(
+          find.ancestor(of: tab, matching: find.byWidgetPredicate((w) => w is Material && w.color == pharm.T.n200)),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('Tra dược thư'), findsNothing);
+      expect(find.byKey(const ValueKey('p19-shortcut-p24')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
   });
 }
