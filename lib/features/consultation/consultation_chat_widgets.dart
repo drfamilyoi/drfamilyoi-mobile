@@ -4,6 +4,7 @@ import '../../prototype/design.dart';
 import 'call/call_models.dart';
 import 'consultation_attachments.dart';
 import 'consultation_chat_controller.dart';
+import '../profile/profile_service.dart' show initials;
 
 /// Tabs shared by both participants in a prescription consultation. Keep each
 /// pane mounted after opening it so switching preserves a draft or drug edits.
@@ -607,6 +608,129 @@ class ConsultationTypingIndicator extends StatelessWidget {
         '$name đang nhập…',
         key: const ValueKey('consultation-typing'),
         style: serif(14, color: T.n700, italic: true),
+      ),
+    ),
+  );
+}
+
+/// Tóm tắt phiên đã kết thúc: nhãn trái, giá trị phải. Không ghép bằng dấu chấm giữa (phản hồi 04/12).
+List<(String, String)> consultationEndFacts(DateTime? start, DateTime? end, CallLog log) => [
+  ('Kết thúc lúc', end == null ? 'Chưa có giờ kết thúc' : consultationTime(end)),
+  (
+    'Thời lượng chat',
+    start != null && end != null && !end.isBefore(start)
+        ? '${end.difference(start).inMinutes} phút'
+        : 'Chưa có thời lượng',
+  ),
+  if (log.count > 0) ('Cuộc gọi', '${log.count} cuộc, ${formatCallDuration(log.totalConnectedSeconds)}'),
+];
+
+class ConsultationFactRow extends StatelessWidget {
+  final String label, value;
+  const ConsultationFactRow(this.label, this.value, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: serif(14, color: T.n700))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(value, textAlign: TextAlign.end, style: serif(14, weight: FontWeight.w600)),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Phiên đã kết thúc: khung chiếm nửa màn hình dưới danh sách tin, cho cả hai vai.
+/// Người kia, các dòng tóm tắt, [actions] (đánh giá / khiếu nại của bệnh nhân) và "Về trang chủ".
+class ConsultationEndedPanel extends StatelessWidget {
+  final String peerName, peerRole;
+  final String? peerAvatarUrl;
+  final List<(String, String)> facts;
+  final List<Widget> actions;
+  final VoidCallback onHome;
+  const ConsultationEndedPanel({
+    super.key,
+    required this.peerName,
+    required this.peerRole,
+    this.peerAvatarUrl,
+    required this.facts,
+    this.actions = const [],
+    required this.onHome,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('consultation-ended-panel'),
+    height: MediaQuery.sizeOf(context).height * .5,
+    decoration: const BoxDecoration(
+      color: T.shell,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, -2))],
+    ),
+    child: SafeArea(
+      top: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    const PhosphorIcon(PhosphorIconsDuotone.checkCircle, size: 22, color: T.green),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text('Phiên tư vấn đã kết thúc', style: serif(18, weight: FontWeight.w700)),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: T.surface, borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [
+                      Avatar(initials(peerName), size: 48, url: peerAvatarUrl),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(peerRole, style: serif(13, color: T.n700)),
+                          Text(peerName, style: serif(16, weight: FontWeight.w700, height: 1.3)),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final (label, value) in facts) ConsultationFactRow(label, value),
+                  if (actions.isNotEmpty) const SizedBox(height: 8),
+                  ...actions,
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: OutlinedButton.icon(
+              key: const ValueKey('consultation-home'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+                foregroundColor: T.ink,
+                side: const BorderSide(color: T.n300),
+              ),
+              onPressed: onHome,
+              icon: const PhosphorIcon(PhosphorIconsRegular.house, size: 18),
+              label: const Text('Về trang chủ'),
+            ),
+          ),
+        ],
       ),
     ),
   );

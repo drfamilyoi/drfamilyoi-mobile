@@ -312,9 +312,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     final current = chat?.current;
     if (chat == null) return 'Chưa mở phiên nào.';
     if (current == null) return chat.loading ? 'Đang tải phiên tư vấn…' : 'Chưa tải được phiên tư vấn.';
-    return current.session.status == ConsultationStatus.completed
-        ? 'Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'
-        : 'Phiên không nhận tin nhắn mới.';
+    return 'Phiên không nhận tin nhắn mới.';
   }
 
   @override
@@ -384,6 +382,15 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               child: Text(chat!.validation!, style: serif(14, color: T.red)),
             ),
           if (chat?.peerTyping == true) ConsultationTypingIndicator(patientTitle(s?.patientName ?? '')),
+          if (loaded?.status == ConsultationStatus.completed)
+            ConsultationEndedPanel(
+              peerName: patientTitle(loaded!.patientName),
+              peerRole: 'Bệnh nhân',
+              peerAvatarUrl: loaded.patientAvatarUrl,
+              facts: consultationEndFacts(loaded.acceptedAt, loaded.endedAt, _calls?.log ?? CallLog.empty),
+              onHome: () => goTab(context, 'p11'),
+            )
+          else
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: const BoxDecoration(

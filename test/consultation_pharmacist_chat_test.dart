@@ -462,7 +462,8 @@ void main() {
       pushes.add(ConsultationPush('CONSULTATION_STATE', f.session, f.event, ConsultationRole.pharmacist));
       await _settle(tester);
       expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
-      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-ended-panel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-home')), findsOneWidget);
       expect(find.text('Kết thúc ca'), findsNothing);
       expect(find.text('Chào dược sĩ'), findsOneWidget); // lịch sử vẫn đọc được
       await tester.pumpWidget(const SizedBox());
@@ -478,7 +479,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(ends, 1);
       expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
-      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-ended-panel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-home')), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // snackbar
       await tester.pumpWidget(const SizedBox());
     });

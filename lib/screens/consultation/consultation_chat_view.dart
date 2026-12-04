@@ -354,7 +354,8 @@ class _ChatState extends State<PatientConsultationChatView>
         const SizedBox(height: 14),
         _opening(session),
         if (session.status == ConsultationStatus.completed)
-          Text(_completionText(session), style: serif(14, height: 1.45)),
+          for (final (l, v) in consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty))
+            ConsultationFactRow(l, v),
       ],
     ),
   );
@@ -402,89 +403,65 @@ class _ChatState extends State<PatientConsultationChatView>
     ),
   );
 
-  String _completionText(ConsultationSession session) {
-    final end = session.endedAt, start = session.acceptedAt;
-    final time = end == null
-        ? 'Đã kết thúc · Chưa có giờ kết thúc'
-        : 'Đã kết thúc lúc ${consultationTime(end)}';
-    final chat = start != null && end != null && !end.isBefore(start)
-        ? 'Phiên chat ${end.difference(start).inMinutes} phút'
-        : 'Chưa có thời lượng';
-    final log = _calls?.log ?? CallLog.empty;
-    final calls = log.count == 0
-        ? ''
-        : ' · Gọi ${formatCallDuration(log.totalConnectedSeconds)} (${log.count} cuộc gọi)';
-    return '$time · $chat$calls';
-  }
-
-  Widget _footer(ConsultationSession session) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-    decoration: const BoxDecoration(
-      color: T.shell,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          _completionText(session),
-          style: serif(14, weight: FontWeight.w600),
-        ),
-        Text('Chỉ đọc', style: serif(13, color: T.n700)),
-        if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
-        if (!_ratingBusy && _rated == null)
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('Chưa kiểm tra được đánh giá.', style: serif(13)),
-              TextButton(
-                key: const ValueKey('consultation-rating-retry'),
-                onPressed: _refreshRating,
-                child: const Text('Thử lại'),
-              ),
-            ],
-          ),
-        const SizedBox(height: 8),
-        Row(
+  Widget _footer(ConsultationSession session) => ConsultationEndedPanel(
+    peerName: pharmacistTitle(session.pharmacistName),
+    peerRole: 'Dược sĩ tư vấn',
+    peerAvatarUrl: session.pharmacistAvatarUrl,
+    facts: consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty),
+    onHome: () => Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst),
+    actions: [
+      if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
+      if (!_ratingBusy && _rated == null)
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!_ratingBusy && _rated == false) ...[
-              Expanded(
-                child: FilledButton(
-                  key: const ValueKey('consultation-rate'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: T.green,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: _rate,
-                  child: const Text('Đánh giá'),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: OutlinedButton(
-                key: const ValueKey('consultation-complaint'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: T.green,
-                  backgroundColor: T.greenTint,
-                  side: BorderSide.none,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () {
-                  if (!_completed || controller.sessionId != session.id) return;
-                  Navigator.of(context).pushNamed('s42', arguments: session.id);
-                },
-                child: const Text('Khiếu nại'),
-              ),
+            Text('Chưa kiểm tra được đánh giá.', style: serif(13)),
+            TextButton(
+              key: const ValueKey('consultation-rating-retry'),
+              onPressed: _refreshRating,
+              child: const Text('Thử lại'),
             ),
           ],
         ),
-      ],
-    ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          if (!_ratingBusy && _rated == false) ...[
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('consultation-rate'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: T.green,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: _rate,
+                child: const Text('Đánh giá'),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('consultation-complaint'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: T.green,
+                backgroundColor: T.greenTint,
+                side: BorderSide.none,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () {
+                if (!_completed || controller.sessionId != session.id) return;
+                Navigator.of(context).pushNamed('s42', arguments: session.id);
+              },
+              child: const Text('Khiếu nại'),
+            ),
+          ),
+        ],
+      ),
+    ],
   );
 
   Widget _header(ConsultationSession? session) {

@@ -581,10 +581,9 @@ void main() {
         RouteSettings? route;
         await t.pumpWidget(app(view(r, api), routing: (s) => route = s));
         await t.pumpAndSettle();
-        expect(
-          find.text('Đã kết thúc lúc ${consultationTime(today)} · Phiên chat 27 phút'),
-          findsOneWidget,
-        );
+        expect(find.text('Kết thúc lúc'), findsOneWidget);
+        expect(find.text('27 phút'), findsOneWidget);
+        expect(find.text('Chỉ đọc'), findsNothing);
         expect(find.textContaining('Đang tư vấn ·'), findsNothing);
         expect(key('voice-call'), findsNothing);
         expect(key('rate'), rated ? findsNothing : findsOneWidget);
@@ -599,6 +598,32 @@ void main() {
       },
     );
   }
+  testWidgets('ended panel fills half the screen and "Về trang chủ" returns to the first route', (t) async {
+    final r = ChatRepo()
+      ..value = detail(
+        status: ConsultationStatus.completed,
+        start: today.subtract(const Duration(minutes: 5)),
+        end: today,
+      );
+    await t.pumpWidget(app(Builder(
+      builder: (c) => TextButton(
+        onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => view(r, Api()))),
+        child: const Text('home'),
+      ),
+    )));
+    await t.tap(find.text('home'));
+    await t.pumpAndSettle();
+    final panel = key('ended-panel');
+    final screen = t.view.physicalSize.height / t.view.devicePixelRatio;
+    expect(t.getSize(panel).height, greaterThanOrEqualTo(screen * .5 - 1));
+    expect(find.descendant(of: panel, matching: find.textContaining(' · ')), findsNothing);
+    // Fixture name already starts with "DS." — it must not become "DS. DS. …".
+    expect(find.descendant(of: panel, matching: find.text('DS. Nguyễn Hoàng Minh Phương')), findsOneWidget);
+    expect(find.text('DS. DS. Nguyễn Hoàng Minh Phương'), findsNothing);
+    await tap(t, key('home'));
+    expect(find.text('home'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
   for (final reversed in [false, true]) {
     testWidgets(
       'completed ${reversed ? 'reversed' : 'missing'} dates use honest fallback',

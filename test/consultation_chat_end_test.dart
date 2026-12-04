@@ -306,7 +306,9 @@ void main() {
       await open(tester, ConsultationStatus.completed, api());
       expect(find.byKey(const ValueKey('consultation-end')), findsNothing);
       expect(find.byKey(const ValueKey('consultation-message-input'), skipOffstage: false), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('consultation-rate')));
+      final rate = find.byKey(const ValueKey('consultation-rate'));
+      await tester.ensureVisible(rate);
+      await tester.tap(rate);
       await tester.pumpAndSettle();
       expect(rated, [f.session]);
       expect(find.text('S35 ${f.session}'), findsOneWidget);
