@@ -16,6 +16,7 @@ import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_names.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -382,11 +383,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(chat!.validation!, style: serif(14, color: T.red)),
             ),
-          if (chat?.peerTyping == true)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text('Bệnh nhân đang nhập…', style: serif(14, color: T.n700)),
-            ),
+          if (chat?.peerTyping == true) ConsultationTypingIndicator(patientTitle(s?.patientName ?? '')),
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: const BoxDecoration(

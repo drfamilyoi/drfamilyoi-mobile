@@ -17,6 +17,7 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
+import '../../features/consultation/consultation_names.dart';
 
 const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
 
@@ -733,13 +734,7 @@ class _ChatState extends State<PatientConsultationChatView>
                   style: const TextStyle(color: T.red),
                 ),
               if (controller.peerTyping && controller.canCompose)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(
-                    'Dược sĩ đang nhập…',
-                    style: serif(14, color: T.n700),
-                  ),
-                ),
+                ConsultationTypingIndicator(pharmacistTitle(session?.pharmacistName ?? '')),
               if (session?.status == ConsultationStatus.completed)
                 _footer(session!)
               else ...[

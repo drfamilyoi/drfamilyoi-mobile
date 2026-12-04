@@ -593,3 +593,21 @@ class ConsultationCallEntry extends StatelessWidget {
     );
   }
 }
+
+/// "<tên> đang nhập…" ở mép trái — cùng phía với tin của người kia — trên mọi màn chat (phản hồi 04/12).
+class ConsultationTypingIndicator extends StatelessWidget {
+  final String name;
+  const ConsultationTypingIndicator(this.name, {super.key});
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Text(
+        '$name đang nhập…',
+        key: const ValueKey('consultation-typing'),
+        style: serif(14, color: T.n700, italic: true),
+      ),
+    ),
+  );
+}
