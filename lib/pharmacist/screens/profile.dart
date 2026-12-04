@@ -1232,6 +1232,10 @@ class _P10AvailabilityState extends State<P10Availability> {
               ),
           ],
         ),
+        footnote(
+          'Người dùng thấy các khung trong 8 ngày tới và chỉ đặt được khung bắt đầu sau ít nhất 1 giờ kể từ lúc đặt. '
+          'Khung của hôm nay trong vòng 1 giờ tới sẽ không hiện.',
+        ),
         Text(
           today.isEmpty
               ? 'Áp dụng cho tất cả các ngày.'
