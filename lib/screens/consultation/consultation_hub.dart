@@ -871,6 +871,7 @@ class _HubState extends State<S31ConsultationDirectory>
         builder: (_) => PlanCallWaitingView(
           api: api,
           pharmacistId: id,
+          pharmacistName: quick ? null : name,
           note: note,
           free: quote.fee.feeVnd == 0,
           autoVoice: autoVoice,
@@ -2255,8 +2256,10 @@ class _HubState extends State<S31ConsultationDirectory>
           builder: (_) => PlanCallWaitingView(
             api: widget.planCalls ?? planCallApi,
             pharmacistId: id,
+            pharmacistName: retry != null ? null : name,
             note: note,
             free: free,
+            quick: retry != null,
             resumeRequestId: resume,
             hasPaidFallback: _hasPaidFallback,
             onPaidFallback: (id) => exhaustedFreeId = id,
