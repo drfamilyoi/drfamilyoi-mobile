@@ -12,7 +12,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show PrimaryButton, scaffoldMessengerKey;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show Avatar, PrimaryButton, ShellCard, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
@@ -257,15 +257,22 @@ void main() {
     expect(bookingTime(DateTime.parse('2026-10-15T02:00:00Z')), '09:00 15/10/2026');
   });
 
-  testWidgets('S55 shows 7 days, dims days without slots and validates the topic before paying', (tester) async {
+  testWidgets('S55 shows 8 days, dims days without slots and validates the topic before paying', (tester) async {
     final repo = FakeBookings()..fee = const ConsultationFee(feeVnd: 60000);
     await tester.pumpWidget(app('s55', const BookingPharmacist(fixtures.pharmacist, 'DS Hoàng Mai'),
         S55BookingForm(repository: repo, eligibility: HubEligibility())));
     await tester.pumpAndSettle();
     expect(repo.slotCalls, [fixtures.pharmacist]);
-    for (var d = 14; d <= 20; d++) {
+    for (var d = 14; d <= 21; d++) {
       expect(find.byKey(ValueKey('day-2026-10-$d')), findsOneWidget);
     }
+    expect(find.text('DS Hoàng Mai'), findsOneWidget); // already prefixed: kept as is
+    final avatar = tester.widget<Avatar>(find.byType(Avatar).first);
+    expect(avatar.size, 72);
+    expect(
+      find.descendant(of: find.byType(ShellCard).first, matching: find.textContaining(' · ')),
+      findsNothing,
+    );
     // 15/10 không có khung: mờ và không bấm được.
     final dim = tester.widget<Opacity>(
         find.descendant(of: find.byKey(const ValueKey('day-2026-10-15')), matching: find.byType(Opacity)));
