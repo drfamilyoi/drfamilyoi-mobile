@@ -2224,7 +2224,10 @@ class _S54State extends State<S54> {
 // 99 · Tham gia nhóm bằng mã mời (Deep Link / Nhập tay) (UC-22)
 class S99 extends StatefulWidget {
   final String? initialToken;
-  const S99({super.key, this.initialToken});
+
+  /// Tests only: thay màn camera; trả mã `DFOI-…` như [QRScannerScreen] hoặc null khi huỷ.
+  final Future<String?> Function(BuildContext context)? scanForTest;
+  const S99({super.key, this.initialToken, this.scanForTest});
   @override
   State<S99> createState() => _S99State();
 }
@@ -2317,6 +2320,17 @@ class _S99State extends State<S99> {
     }
   }
 
+  /// Quét QR mời ngay trong app (S12 hiện QR chứa link mời): điền mã rồi hiện tên nhóm như khi gõ.
+  Future<void> _scan() async {
+    final code = await (widget.scanForTest?.call(context) ??
+        Navigator.of(context).push<String>(
+          MaterialPageRoute(builder: (_) => const QRScannerScreen()),
+        ));
+    if (code == null || !mounted) return;
+    _token.text = code;
+    _token.selection = TextSelection.collapsed(offset: code.length);
+  }
+
   bool get _canSubmit =>
       _token.text.trim().isNotEmpty &&
       _selectedRel != null &&
@@ -2404,9 +2418,17 @@ class _S99State extends State<S99> {
             ),
             const SizedBox(height: 16),
           ],
+          // Quét QR ngay trong app, hoặc camera hệ thống mở link mời (DFOI-421) với mã điền sẵn.
+          SecondaryButton('Quét mã QR',
+              key: const Key('s99-scan-qr'),
+              icon: PhosphorIconsRegular.qrCode,
+              border: T.green,
+              text: T.green,
+              onTap: _loading ? null : _scan),
+          const SizedBox(height: 12),
+          Center(child: Text('hoặc nhập mã', style: serif(13, color: T.n700))),
+          const SizedBox(height: 12),
           // --- Field mã mời với inline validation ---
-          // Fu 18/11: no in-app QR scan here. A QR from S12 opens S99 through the phone camera
-          // (invite link, DFOI-421) with the code already filled in.
           TextField(
             controller: _token,
             textCapitalization: TextCapitalization.characters,
@@ -2560,7 +2582,32 @@ class _QRScannerScreenState extends State<QRScannerScreen> {
       body: widget.scannerForTest?.call(_finish) ?? MobileScanner(
         controller: _controller,
         onDetect: _detected,
+        errorBuilder: (context, error) => _ScannerError(
+          error.errorCode == MobileScannerErrorCode.permissionDenied
+              ? 'Chưa có quyền dùng camera. Hãy cho phép DrFamilyOi dùng camera trong Cài đặt, '
+                  'hoặc chọn ảnh mã QR từ thư viện (biểu tượng ảnh ở góc trên).'
+              : 'Không mở được camera. Hãy thử lại, hoặc chọn ảnh mã QR từ thư viện.',
+        ),
       ),
     );
   }
+}
+
+class _ScannerError extends StatelessWidget {
+  final String message;
+  const _ScannerError(this.message);
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: T.ground,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const PhosphorIcon(PhosphorIconsDuotone.camera, color: T.n700, size: 48),
+              const SizedBox(height: 14),
+              Text(message, textAlign: TextAlign.center, style: serif(15, color: T.ink, height: 1.45)),
+            ]),
+          ),
+        ),
+      );
 }
