@@ -352,4 +352,19 @@ void main() {
     await t.pumpAndSettle();
     expect(api.calls, ['answer:i1:false']);
   });
+
+  testWidgets('DFOI-497: S66 shows the dosage and what the pharmacist changed before payment', (t) async {
+    final api = FakeOrders(Order.fromJson({...orderJson('AWAITING_PAYMENT'), 'items': [
+      {'id': 'i1', 'name': 'Amoxicillin', 'quantity': 1, 'unitPriceVnd': 50000, 'available': true,
+       'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5},
+       'rxOriginal': {'dose': 1, 'doseUnit': 'viên', 'days': 7},
+       'rxReason': 'Toa ghi 5 ngày'},
+    ]}));
+    await openDetail(t, api);
+    final change = find.text('Số ngày dùng: 7 ngày → 5 ngày');
+    await t.ensureVisible(change);
+    expect(change, findsOneWidget);
+    expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
+    expect(find.text('1 viên'), findsOneWidget);
+  });
 }

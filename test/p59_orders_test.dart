@@ -16,6 +16,7 @@ import 'order_api_test.dart' show orderJson, serverMatch;
 class FakePharmacistOrders implements PharmacistOrderApi {
   Order current;
   final calls = <String>[];
+  List<OrderPriceLine> lastLines = [];
   FakePharmacistOrders(this.current);
   final statusCalls = <String?>[];
   @override
@@ -37,6 +38,7 @@ class FakePharmacistOrders implements PharmacistOrderApi {
   }
   @override
   Future<Order> price(String id, List<OrderPriceLine> lines, int deliveryFeeVnd) async {
+    lastLines = lines;
     calls.add('price:${lines.map((l) => '${l.id}=${l.unitPriceVnd}').join(',')}:$deliveryFeeVnd');
     return current = Order.fromJson(orderJson('AWAITING_PAYMENT'));
   }
@@ -734,5 +736,52 @@ void main() {
     await t.pumpAndSettle();
     expect(api.submittedLines.single.rx, isNull);
     expect(api.submittedLines.single.rxReason, isNull);
+  });
+
+  testWidgets('DFOI-497: p60 adds a dosage to a cart item, no reason needed', (t) async {
+    final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
+      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true}]}));
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
+    await t.tap(find.byKey(const ValueKey('p60-rx-edit-i1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-dose')), '1');
+    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-dose-unit')), 'viên');
+    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-times')), '3');
+    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    await t.pumpAndSettle();
+    expect(api.lastLines.single.rx, const Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3));
+    expect(api.lastLines.single.rxReason, '');
+  });
+
+  testWidgets('DFOI-497: p60 needs a reason to change an existing dosage', (t) async {
+    final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
+      'items': [{'id': 'i1', 'name': 'Amoxicillin', 'quantity': 1, 'available': true, 'prescriptionLine': 0,
+                 'packaging': 'Hộp', 'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 7}}]}));
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
+    await t.pumpAndSettle();
+    expect(find.text('7 ngày'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
+    await t.tap(find.byKey(const ValueKey('p60-rx-edit-i1')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-days')), '5');
+    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    await t.pumpAndSettle();
+    expect(find.text('Nhập lý do chỉnh liều.'), findsOneWidget);
+    expect(api.calls, isEmpty);
+    await t.enterText(find.byKey(const ValueKey('p60-rx-reason-i1')), 'Toa ghi 5 ngày');
+    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    await t.pumpAndSettle();
+    expect(api.lastLines.single.rx?.days, 5);
+    expect(api.lastLines.single.rxReason, 'Toa ghi 5 ngày');
   });
 }

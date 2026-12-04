@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../consultation/consultation_repository.dart' show ConsultationIdentity;
 import '../consultation/consultation_runtime.dart' show consultationRepository;
+import 'prescription_rx.dart';
 
 enum OrderStatus { pending, accepted, awaitingPayment, shipping, delivered, cannotFulfil, cancelled }
 
@@ -42,8 +43,12 @@ class OrderItem {
 
   /// DFOI-464 (138): đề nghị thay thế chưa trả lời.
   final OrderSubstitute? substitute;
+
+  /// DFOI-497 (182): liều của dòng (của dòng toa khi dòng chưa có), bản trước khi dược sĩ chỉnh, lý do.
+  final Rx? rx, rxOriginal;
+  final String? rxReason;
   const OrderItem({required this.id, required this.name, required this.quantity, this.drugId, this.unitPriceVnd, this.packaging, this.prescriptionLine,
-      this.available = true, this.substitute});
+      this.available = true, this.substitute, this.rx, this.rxOriginal, this.rxReason});
   factory OrderItem.fromJson(Map<String, dynamic> j) => OrderItem(
     id: '${j['id']}',
     name: '${j['name'] ?? ''}',
@@ -54,6 +59,9 @@ class OrderItem {
     unitPriceVnd: (j['unitPriceVnd'] as num?)?.toInt(),
     available: j['available'] != false,
     substitute: OrderSubstitute.fromJson(j['substitute']),
+    rx: Rx.tryParse(j['rx']),
+    rxOriginal: Rx.tryParse(j['rxOriginal']),
+    rxReason: j['rxReason'] as String?,
   );
 }
 
@@ -206,7 +214,7 @@ class OrderDraft {
   };
 }
 
-typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available});
+typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available, Rx? rx, String? rxReason});
 
 /// DFOI-498: phí giao hàng 0–100.000₫ — cùng luật với ràng buộc của migration 179.
 const maxDeliveryFeeVnd = 100000;
@@ -355,7 +363,15 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPri
   Future<Order> pricePrescription(String id, List<OrderPriceLine> lines, int deliveryFeeVnd, Map<String, String> packaging) async =>
       Order.fromJson(await _send('POST', '$_base/$id/price', {
         'items': [
-          for (final l in lines) {'id': l.id, if (l.available) 'unitPriceVnd': l.unitPriceVnd, 'available': l.available, 'packaging': ?packaging[l.id]},
+          for (final l in lines)
+            {
+              'id': l.id,
+              if (l.available) 'unitPriceVnd': l.unitPriceVnd,
+              'available': l.available,
+              'packaging': ?packaging[l.id],
+              'rx': ?l.rx?.toJson(),
+              'rxReason': ?l.rxReason,
+            },
         ],
         'deliveryFeeVnd': deliveryFeeVnd,
       }));

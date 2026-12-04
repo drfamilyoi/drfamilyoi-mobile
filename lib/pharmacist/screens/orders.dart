@@ -10,6 +10,7 @@ import '../../features/consultation/consultation_workspace_navigation.dart'
 import '../../core/ui/paged_list.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/prescription_purchase.dart';
+import '../../features/orders/prescription_rx.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart'
     show DrugEntry;
 import '../../features/profile/profile_service.dart' show initials;
@@ -1234,6 +1235,12 @@ class _PriceState extends State<P60PriceOrder> {
   };
   final _form = GlobalKey<FormState>();
   final _fee = TextEditingController(text: '0');
+  // DFOI-497: liều từng dòng, sửa được tới khi khách thanh toán (order_price chỉ chạy ở ACCEPTED).
+  late final _rx = {for (final i in widget.order.items) i.id: RxControllers(i.rx ?? const Rx())};
+  late final _rxReasons = {for (final i in widget.order.items) i.id: TextEditingController()};
+  final _rxOpen = <String>{};
+
+  bool _rxChanged(OrderItem item) => _rx[item.id]!.value != (item.rx ?? const Rx());
   bool _busy = false;
 
   @override
@@ -1244,12 +1251,26 @@ class _PriceState extends State<P60PriceOrder> {
     for (final controller in _packaging.values) {
       controller.dispose();
     }
+    for (final c in _rx.values) {
+      c.dispose();
+    }
+    for (final c in _rxReasons.values) {
+      c.dispose();
+    }
     _fee.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
+    final rxProblem = [
+      for (final item in widget.order.items)
+        if (_rxOpen.contains(item.id)) _rx[item.id]!.error,
+    ].nonNulls.firstOrNull;
+    if (rxProblem != null) {
+      notify(context, rxProblem, bad: true);
+      return;
+    }
     final api = _api;
     final packaging = {
       for (final entry in _packaging.entries)
@@ -1261,6 +1282,8 @@ class _PriceState extends State<P60PriceOrder> {
           id: item.id,
           available: _sells[item.id]!,
           unitPriceVnd: _sells[item.id]! ? int.tryParse(_price[item.id]!.text.trim()) : null,
+          rx: _rxChanged(item) ? _rx[item.id]!.value : null,
+          rxReason: _rxChanged(item) ? _rxReasons[item.id]!.text.trim() : null,
         ),
     ];
     final fee = widget.order.pickup ? 0 : int.parse(_fee.text.trim());
@@ -1337,6 +1360,8 @@ class _PriceState extends State<P60PriceOrder> {
                   helperMaxLines: 3,
                 ),
               ),
+              const SizedBox(height: 8),
+              _dosage(i),
             ],
             const SizedBox(height: 12),
           ],
@@ -1363,4 +1388,53 @@ class _PriceState extends State<P60PriceOrder> {
       ),
     ),
   );
+
+  Widget _dosage(OrderItem i) {
+    final current = i.rx;
+    final hasDose = current != null && !current.isEmpty;
+    if (!_rxOpen.contains(i.id)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // `current != null` again: Dart does not promote through the `hasDose` boolean.
+          if (current != null && hasDose)
+            RxFacts(current, original: i.rxOriginal, reason: i.rxReason, flagUncertain: false),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: ValueKey('p60-rx-edit-${i.id}'),
+              onPressed: _busy ? null : () => setState(() => _rxOpen.add(i.id)),
+              icon: const Icon(Icons.edit_outlined),
+              label: Text(hasDose ? 'Chỉnh liều' : 'Thêm liều dùng'),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (i.prescriptionLine != null) ...[
+          Text(
+            'Thuốc theo toa: liều phải khớp với toa gốc. Toa sai hoặc không rõ thì tắt bán dòng này và nhắn khách.',
+            style: serif(13, color: T.n700),
+          ),
+          const SizedBox(height: 8),
+        ],
+        RxFieldsEditor(rx: _rx[i.id]!, keyPrefix: 'p60-rx-${i.id}', enabled: !_busy),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: ValueKey('p60-rx-reason-${i.id}'),
+          controller: _rxReasons[i.id],
+          maxLength: 300,
+          validator: (value) => hasDose && _rxChanged(i) && (value ?? '').trim().isEmpty
+              ? 'Nhập lý do chỉnh liều.'
+              : null,
+          decoration: InputDecoration(
+            labelText: hasDose ? 'Lý do chỉnh liều' : 'Ghi chú cho khách (không bắt buộc)',
+          ),
+        ),
+      ],
+    );
+  }
 }

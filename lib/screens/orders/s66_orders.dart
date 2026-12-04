@@ -14,6 +14,7 @@ import 'order_substitutes.dart';
 import 'medicine_product_image.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/prescription_purchase.dart';
+import '../../features/orders/prescription_rx.dart';
 import '../../features/orders/product_images.dart';
 import '../../features/subscription/payment_webview.dart' show showPaymentPage;
 import '../../features/subscription/subscription_api.dart' show vnd;
@@ -776,6 +777,11 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
                 if (item.packaging case final packaging? when packaging.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(packaging, style: serif(13, color: T.n700)),
+                ],
+                // DFOI-497 AC5: khách thấy liều và phần dược sĩ chỉnh trước khi thanh toán.
+                if (item.rx case final rx? when !rx.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  RxFacts(rx, original: item.rxOriginal, reason: item.rxReason, flagUncertain: false),
                 ],
                 if (!item.available) ...[
                   const SizedBox(height: 4),
