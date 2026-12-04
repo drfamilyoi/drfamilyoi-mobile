@@ -118,7 +118,7 @@ void main() {
       expect(t.widget(book), isA<OutlinedButton>());
       expect(t.getTopLeft(book).dy - t.getBottomLeft(message).dy, 8);
       for (final (button, label) in [
-        (message, 'Tư vấn ngay'),
+        (message, 'Nhắn ngay'),
         (book, 'Đặt lịch'),
       ]) {
         expect(t.getSize(button).height, greaterThanOrEqualTo(48));

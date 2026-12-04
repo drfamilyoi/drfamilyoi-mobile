@@ -477,7 +477,7 @@ void main() {
       await select(tester);
       await sheet(tester);
       expect(r.creates, 0);
-      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
       expect(find.byType(ConsultationPaymentView), findsOneWidget);
       await payThrough(tester);
       final view = tester.widget<ConsultationRequestView>(
@@ -1020,7 +1020,7 @@ void main() {
           await shot('recovery-360x640-1.3');
           await sheet(tester);
           await shot('recovery-sheet-360x640-1.3');
-          await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+          await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
           await shot('recovery-pay-360x640-1.3');
         }
         await tester.pumpWidget(const SizedBox());

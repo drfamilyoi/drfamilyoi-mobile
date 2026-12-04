@@ -170,4 +170,28 @@ void main() {
     );
     await t.pumpWidget(const SizedBox());
   });
+
+  for (final (voice, headline, title) in [
+    (true, 'Đang gọi DS. Hoàng Mai', 'Gọi dược sĩ'),
+    (false, 'Đang chờ DS. Hoàng Mai nhận tin nhắn', 'Nhắn dược sĩ'),
+  ]) {
+    testWidgets('a request to one pharmacist says "$headline", not "tìm dược sĩ rảnh"', (t) async {
+      await t.pumpWidget(MaterialApp(
+        home: PlanCallWaitingView(
+          api: q.FakePlanCalls(),
+          pharmacistId: 'p1',
+          pharmacistName: 'Hoàng Mai',
+          autoVoice: voice,
+          account: 'u1',
+          cooldown: PlanCallCooldown(() => Duration.zero),
+        ),
+      ));
+      await t.pump();
+      await t.pump();
+      expect(find.text(headline), findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('Đang tìm dược sĩ rảnh'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
 }

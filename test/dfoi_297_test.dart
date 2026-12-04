@@ -596,10 +596,10 @@ void main() {
       // Chưa có chủ đề: nút mờ, bấm không có gì xảy ra.
       expect(tester
             .widget<PrimaryButton>(
-              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+              find.ancestor(of: find.text('Tiếp tục thanh toán 45.000₫'), matching: find.byType(PrimaryButton)),
             )
             .onTap, isNull);
-      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
       expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
       expect(repo.creates, 0);
       await tester.enterText(
@@ -610,7 +610,7 @@ void main() {
         find.byKey(const ValueKey('consultation-note')),
         'x' * 2001,
       );
-      await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+      await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
       expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);
       expect(find.text('2/200'), findsOneWidget);
       // Sheet không có nút Đóng: vuốt thanh kéo xuống.
@@ -691,7 +691,7 @@ void main() {
       find.byKey(const ValueKey('consultation-note')),
       'Ghi chú',
     );
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     expect(find.byType(ConsultationPaymentView), findsOneWidget);
     Navigator.of(tester.element(find.byType(ConsultationPaymentView))).pop();
     await tester.pumpAndSettle();
@@ -704,7 +704,7 @@ void main() {
     expect(text('consultation-topic'), 'Liều dùng');
     expect(text('consultation-note'), 'Ghi chú');
     // Trả xong: vào màn chờ, bản nháp bị xoá.
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     await payThrough(tester);
     expect(
       tester
@@ -730,7 +730,7 @@ void main() {
       find.byKey(const ValueKey('consultation-topic')),
       'Liều dùng',
     );
-    await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     await payThrough(tester);
     expect(
       tester
@@ -994,9 +994,10 @@ void main() {
           scrollable: _verticalScrollable.first,
         );
         await tester.pumpAndSettle();
-        // Một nút chính "Tư vấn ngay"; "Đặt lịch" là nút phụ. Gọi điện nằm trong trò chuyện.
+        // Phản hồi 04/12: tách "Tư vấn ngay" thành "Gọi ngay" và "Nhắn ngay"; "Đặt lịch" là nút phụ.
         for (final (action, label) in [
-          ('message', 'Tư vấn ngay'),
+          ('call', 'Gọi ngay'),
+          ('message', 'Nhắn ngay'),
           ('book', 'Đặt lịch'),
         ]) {
           expect(
@@ -1007,7 +1008,6 @@ void main() {
             findsOneWidget,
           );
         }
-        expect(find.byKey(const ValueKey('call-${f.pharmacist}')), findsNothing);
         await shot('directory-360x640-$scale');
         final held = coverage.held = Completer<ConsultationCoverage>();
         await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
@@ -1025,12 +1025,12 @@ void main() {
             'Tôi muốn hỏi về cách dùng thuốc cùng bữa ăn',
           );
           await tester.pumpAndSettle();
-          await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
+          await tester.ensureVisible(find.text('Tiếp tục thanh toán 45.000₫'));
           await tester.pumpAndSettle();
           await shot('sheet-keyboard-360x640-1.3');
           tester.view.resetViewInsets();
           await tester.pumpAndSettle();
-          await tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+          await tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
           await shot('pay-360x640-1.3');
         }
         await stop(tester);
@@ -1115,6 +1115,26 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('on-duty card offers "Gọi ngay" and "Nhắn ngay", no "Tư vấn ngay"', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = HubRepository();
+    final coverage = HubEligibility();
+    await start(tester, repo, coverage: coverage);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('message-${f.pharmacist}')), 130,
+      scrollable: find.byType(Scrollable).last, maxScrolls: 35);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-${f.pharmacist}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('message-${f.pharmacist}')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('call-${f.pharmacist}')), matching: find.text('Gọi ngay')),
+        findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('message-${f.pharmacist}')), matching: find.text('Nhắn ngay')),
+        findsOneWidget);
+    await stop(tester);
+  });
 }
 
 class _DetailFails extends HubRepository {

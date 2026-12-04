@@ -185,11 +185,7 @@ Future<void> tap(WidgetTester t, Finder finder) async {
   }
 }
 
-Future<void> menu(WidgetTester t) => tap(t, key('menu'));
-Future<void> finish(WidgetTester t) async {
-  await menu(t);
-  await tap(t, key('end'));
-}
+Future<void> finish(WidgetTester t) => tap(t, key('end'));
 
 void main() {
   testWidgets('incoming message groups show one profile icon', (tester) async {
@@ -370,16 +366,10 @@ void main() {
       expect(key('opening'), findsOneWidget);
       expect(find.text(note), findsOneWidget);
       expect(find.text('Chưa có tin nhắn.'), findsOneWidget);
-      expect(key('end'), findsNothing);
-      await menu(t);
       expect(key('end'), findsOneWidget);
-      await tap(t, find.text('Thông tin phiên'));
-      expect(find.text('Thông tin phiên'), findsOneWidget);
-      expect(find.text(f.session), findsNothing);
-      expect(find.text(topic), findsNWidgets(2));
+      expect(key('info'), findsNothing);
+      expect(key('menu'), findsNothing);
       expect(api.ends, isEmpty);
-      expect(api.reads, isEmpty);
-      await tap(t, find.byTooltip('Đóng'));
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -398,7 +388,7 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.textContaining('Đang tư vấn ·'), findsNothing);
-      expect(key('menu'), findsNothing);
+      expect(key('end'), findsNothing);
       expect(key('opening'), findsNothing);
       await t.pumpWidget(const SizedBox());
     },
@@ -581,10 +571,9 @@ void main() {
         RouteSettings? route;
         await t.pumpWidget(app(view(r, api), routing: (s) => route = s));
         await t.pumpAndSettle();
-        expect(
-          find.text('Đã kết thúc lúc ${consultationTime(today)} · Phiên chat 27 phút'),
-          findsOneWidget,
-        );
+        expect(find.text('Kết thúc lúc'), findsOneWidget);
+        expect(find.text('27 phút'), findsOneWidget);
+        expect(find.text('Chỉ đọc'), findsNothing);
         expect(find.textContaining('Đang tư vấn ·'), findsNothing);
         expect(key('voice-call'), findsNothing);
         expect(key('rate'), rated ? findsNothing : findsOneWidget);
@@ -599,6 +588,32 @@ void main() {
       },
     );
   }
+  testWidgets('ended panel fills half the screen and "Về trang chủ" returns to the first route', (t) async {
+    final r = ChatRepo()
+      ..value = detail(
+        status: ConsultationStatus.completed,
+        start: today.subtract(const Duration(minutes: 5)),
+        end: today,
+      );
+    await t.pumpWidget(app(Builder(
+      builder: (c) => TextButton(
+        onPressed: () => Navigator.of(c).push(MaterialPageRoute<void>(builder: (_) => view(r, Api()))),
+        child: const Text('home'),
+      ),
+    )));
+    await t.tap(find.text('home'));
+    await t.pumpAndSettle();
+    final panel = key('ended-panel');
+    final screen = t.view.physicalSize.height / t.view.devicePixelRatio;
+    expect(t.getSize(panel).height, greaterThanOrEqualTo(screen * .5 - 1));
+    expect(find.descendant(of: panel, matching: find.textContaining(' · ')), findsNothing);
+    // Fixture name already starts with "DS." — it must not become "DS. DS. …".
+    expect(find.descendant(of: panel, matching: find.text('DS. Nguyễn Hoàng Minh Phương')), findsOneWidget);
+    expect(find.text('DS. DS. Nguyễn Hoàng Minh Phương'), findsNothing);
+    await tap(t, key('home'));
+    expect(find.text('home'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
   for (final reversed in [false, true]) {
     testWidgets(
       'completed ${reversed ? 'reversed' : 'missing'} dates use honest fallback',
@@ -759,10 +774,7 @@ void main() {
           matching: find.text('Kết thúc'),
         ),
       );
-      await menu(t);
-      expect(t.widget<PopupMenuItem<String>>(key('end')).enabled, isFalse);
-      t.state<NavigatorState>(find.byType(Navigator)).pop();
-      await t.pumpAndSettle();
+      expect(t.widget<IconButton>(key('end')).onPressed, isNull);
       r.accountId = null;
       accounts.add(null);
       await t.pump();
@@ -985,25 +997,6 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
-  testWidgets('an open overflow cannot act on a replacement session', (
-    t,
-  ) async {
-    final a = ChatRepo()..value = detail();
-    final api = Api();
-    final nav = GlobalKey<NavigatorState>();
-    await t.pumpWidget(app(view(a, api), nav: nav));
-    await t.pumpAndSettle();
-    await menu(t);
-    final b = ChatRepo()..value = detail(id: f.event);
-    final next = Api();
-    await t.pumpWidget(app(view(b, next), nav: nav));
-    await t.pump(const Duration(milliseconds: 300));
-    await tap(t, key('end'));
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(api.ends, isEmpty);
-    expect(next.ends, isEmpty);
-    await t.pumpWidget(const SizedBox());
-  });
   testWidgets(
     'late end response cannot mark a replacement session or open rating',
     (t) async {
@@ -1115,4 +1108,24 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('ended session: info icon opens a complete "Thông tin phiên" sheet', (t) async {
+    final r = ChatRepo()
+      ..value = detail(
+        status: ConsultationStatus.completed,
+        start: today.subtract(const Duration(minutes: 12)),
+        end: today,
+      );
+    await t.pumpWidget(app(view(r, Api())));
+    await t.pumpAndSettle();
+    expect(key('end'), findsNothing);
+    await tap(t, key('info'));
+    expect(find.text('Thông tin phiên'), findsOneWidget);
+    expect(find.text('Dược sĩ tư vấn'), findsWidgets);
+    expect(find.text('Bắt đầu lúc'), findsOneWidget);
+    expect(find.text('Kết thúc lúc'), findsWidgets);
+    expect(find.text('Trạng thái'), findsOneWidget);
+    expect(find.text('Đã kết thúc'), findsWidgets);
+    expect(find.text('Yêu cầu tư vấn của bạn'), findsWidgets);
+    await t.pumpWidget(const SizedBox());
+  });
 }

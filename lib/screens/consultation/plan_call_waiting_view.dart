@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../features/consultation/consultation_names.dart';
 import '../../features/consultation/plan_call_api.dart';
 import '../../features/consultation/plan_call_cooldown.dart';
 import '../../prototype/design.dart';
@@ -32,6 +33,9 @@ class PlanCallWaitingView extends StatefulWidget {
 
   /// 106: gửi thẳng một dược sĩ (thẻ dược sĩ ở S31); null = ghép nhanh.
   final String? pharmacistId;
+
+  /// Tên dược sĩ được chọn (yêu cầu gửi thẳng). Có tên và không phải "Tư vấn ngay" thì màn nói "Đang gọi DS. …".
+  final String? pharmacistName;
 
   /// (110) Chủ đề, ghi chú, tệp từ bảng yêu cầu; "Thử lại" gửi lại đúng những thứ này.
   final PlanRequestNote? note;
@@ -66,6 +70,7 @@ class PlanCallWaitingView extends StatefulWidget {
     required this.api,
     this.pollEvery = const Duration(seconds: 3),
     this.pharmacistId,
+    this.pharmacistName,
     this.note,
     this.resumeRequestId,
     this.paid = false,
@@ -98,6 +103,11 @@ class _WaitingState extends State<PlanCallWaitingView> {
   bool get _paid => widget.paid || (_request?.paid ?? false);
   bool get _free => widget.free || (_request?.free ?? false);
   bool get _quick => widget.quick || (_request?.quick ?? false);
+  bool get _voice => widget.autoVoice || (_request?.autoVoice ?? false);
+  String? get _named {
+    final n = widget.pharmacistName?.trim();
+    return !_quick && widget.pharmacistId != null && n != null && n.isNotEmpty ? pharmacistTitle(n) : null;
+  }
   int get _handoffs => _request?.handoffs ?? 0;
   static const _refund = 'Tiền sẽ được hoàn tự động về phương thức thanh toán ban đầu.';
   int get _wait => _cooldown.remaining(widget.account);
@@ -307,7 +317,7 @@ class _WaitingState extends State<PlanCallWaitingView> {
         Screen(
           masthead: Masthead(
             kicker: '',
-            title: 'Tìm dược sĩ',
+            title: _named == null ? 'Tìm dược sĩ' : _voice ? 'Gọi dược sĩ' : 'Nhắn dược sĩ',
             back: true,
             onBack: _leave,
           ),
@@ -357,7 +367,12 @@ class _WaitingState extends State<PlanCallWaitingView> {
       Center(child: PlanWaitingRings(seconds: _waited)),
       const SizedBox(height: 22),
       Text(
-        'Đang tìm dược sĩ rảnh',
+        _named == null
+            ? 'Đang tìm dược sĩ rảnh'
+            : _voice
+            ? 'Đang gọi $_named'
+            : 'Đang chờ $_named nhận tin nhắn',
+        key: const ValueKey('plan-wait-headline'),
         textAlign: TextAlign.center,
         style: serif(23, weight: FontWeight.w600),
       ),
@@ -366,6 +381,10 @@ class _WaitingState extends State<PlanCallWaitingView> {
         _quick
             ? 'Đã gửi tới dược sĩ phù hợp nhất đang trực. Nếu dược sĩ bận, sau 30 giây yêu cầu tự chuyển sang '
                   'người kế tiếp — bạn không cần làm gì.'
+            : _named != null
+            ? (_voice
+                  ? 'Yêu cầu gọi đã gửi tới $_named. Dược sĩ nhận là cuộc gọi bắt đầu.'
+                  : 'Yêu cầu nhắn tin đã gửi tới $_named. Dược sĩ nhận là hai bên bắt đầu trò chuyện.')
             : widget.pharmacistId != null
             ? 'Đã gửi yêu cầu tới dược sĩ bạn chọn. Dược sĩ nhận là bắt đầu tư vấn.'
             : 'Mọi dược sĩ đang trực đều thấy yêu cầu của bạn. Người nhận đầu tiên sẽ tư vấn cho bạn.',

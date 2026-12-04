@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/network/page_connection.dart';
 export 'drug_lookup.dart' show P35DrugLookup;
 import '../../features/consultation/consultation_api.dart';
+import '../../features/consultation/consultation_names.dart';
 import '../../features/consultation/consultation_workspace_navigation.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../mode_switch.dart' show confirmSignOutEverywhere;
@@ -309,17 +310,20 @@ class P34ConsultHistory extends StatefulWidget {
 
 class _P34State extends State<P34ConsultHistory> {
   late Future<List<ConsultSession>> _future = _read();
+  String _filter = 'ALL'; // ALL | ACTIVE | COMPLETED
+
+  static DateTime? _at(ConsultSession s) => (s.endedAt ?? s.acceptedAt)?.toLocal();
 
   Future<List<ConsultSession>> _read() async {
-    final list =
-        await (widget.load?.call() ?? ConsultationApi().mine('COMPLETED'));
-    final sorted = [...list]
-      ..sort(
-        (a, b) => (b.endedAt ?? b.acceptedAt ?? DateTime(0)).compareTo(
-          a.endedAt ?? a.acceptedAt ?? DateTime(0),
-        ),
-      );
-    return sorted;
+    final list = await (widget.load?.call() ?? _both());
+    return [...list]..sort((a, b) => (_at(b) ?? DateTime(0)).compareTo(_at(a) ?? DateTime(0)));
+  }
+
+  /// Phiên đang mở và đã kết thúc (phản hồi 04/12: lọc theo trạng thái).
+  static Future<List<ConsultSession>> _both() async {
+    final api = ConsultationApi();
+    final (active, done) = await (api.mine('ACTIVE'), api.mine('COMPLETED')).wait;
+    return [...active, ...done];
   }
 
   Future<void> _refresh() async {
@@ -328,16 +332,71 @@ class _P34State extends State<P34ConsultHistory> {
     await next.catchError((_) => const <ConsultSession>[]);
   }
 
-  String _when(DateTime at) {
-    final date = at.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(date.day)}/${two(date.month)}/${date.year} · ${two(date.hour)}:${two(date.minute)}';
+  String _two(int n) => n.toString().padLeft(2, '0');
+  String _when(DateTime d) => '${_two(d.day)}/${_two(d.month)}, ${_two(d.hour)}:${_two(d.minute)}';
+
+  Widget _filters() => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final (f, label) in const [('ALL', 'Tất cả'), ('ACTIVE', 'Đang tư vấn'), ('COMPLETED', 'Đã kết thúc')])
+        ChoiceChip(
+          key: ValueKey('p34-filter-$f'),
+          label: Text(label),
+          selected: _filter == f,
+          selectedColor: T.primary,
+          backgroundColor: T.shell,
+          showCheckmark: false,
+          shape: const StadiumBorder(),
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          side: BorderSide(color: _filter == f ? Colors.transparent : T.n200),
+          labelStyle: serif(13, weight: FontWeight.w600, color: _filter == f ? T.shell : T.n700),
+          onSelected: (on) {
+            if (on) setState(() => _filter = f);
+          },
+        ),
+    ],
+  );
+
+  /// Một mốc trên dòng thời gian: chấm (xanh = đang tư vấn) + đường nối, rồi thẻ phiên.
+  Widget _timelineRow(ConsultSession session, {required bool first, required bool last}) {
+    final active = session.active;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 20,
+            child: Column(
+              children: [
+                Container(width: 2, height: 18, color: first ? Colors.transparent : T.n300),
+                Container(
+                  key: ValueKey('p34-timeline-dot-${session.id}'),
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: active ? T.primary : T.n400,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: T.shell, width: 2),
+                  ),
+                ),
+                Expanded(child: Container(width: 2, color: last ? Colors.transparent : T.n300)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _row(session)),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _row(ConsultSession session) {
     final name = session.patientName.trim();
     final topic = session.topic.trim();
-    final date = session.endedAt ?? session.acceptedAt;
+    final date = _at(session);
     final rating = session.rating;
     return ShellCard(
       key: ValueKey('p34-${session.id}'),
@@ -345,70 +404,42 @@ class _P34State extends State<P34ConsultHistory> {
       radius: 12,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => openPharmacistWorkspace(
-          Navigator.of(context),
-          session.id,
-          routes: pharmacistWorkspaceRoutes,
-        ),
+        onTap: () => openPharmacistWorkspace(Navigator.of(context), session.id, routes: pharmacistWorkspaceRoutes),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ExcludeSemantics(
-                child: Avatar(
-                  initials(name),
-                  url: session.patientAvatarUrl,
-                  size: 36,
-                ),
-              ),
+              ExcludeSemantics(child: Avatar(initials(name), url: session.patientAvatarUrl, size: 40)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name.isEmpty ? 'Bệnh nhân' : name,
-                      style: serif(15, weight: FontWeight.w700),
-                    ),
+                    Text(patientTitle(name), style: serif(15, weight: FontWeight.w700)),
                     if (topic.isNotEmpty && topic != name) ...[
                       const SizedBox(height: 4),
                       Text(topic, style: serif(14, height: 1.4)),
                     ],
-                    if (date != null || rating != null) ...[
-                      const SizedBox(height: 7),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
-                        children: [
-                          if (date != null)
-                            Text(
-                              _when(date),
-                              style: serif(12.5, color: T.n700),
-                            ),
-                          if (rating != null)
-                            Text(
-                              '$rating/5 sao',
-                              style: serif(
-                                12.5,
-                                color: T.n700,
-                                weight: FontWeight.w600,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        session.active
+                            ? const Pill('Đang tư vấn', bg: T.tint, fg: T.primary, size: 12)
+                            : const Pill.neutral('Đã kết thúc'),
+                        if (date != null) Text(_when(date), style: serif(12.5, color: T.n700)),
+                        if (rating != null)
+                          Text('$rating/5 sao', style: serif(12.5, color: T.n700, weight: FontWeight.w600)),
+                      ],
+                    ),
                   ],
                 ),
               ),
               const SizedBox(width: 6),
-              const ExcludeSemantics(
-                child: Icon(
-                  PhosphorIconsRegular.caretRight,
-                  size: 16,
-                  color: T.n700,
-                ),
-              ),
+              const ExcludeSemantics(child: Icon(PhosphorIconsRegular.caretRight, size: 16, color: T.n700)),
             ],
           ),
         ),
@@ -416,45 +447,61 @@ class _P34State extends State<P34ConsultHistory> {
     );
   }
 
+  List<Widget> _months(List<ConsultSession> items) {
+    final groups = <String, List<ConsultSession>>{};
+    for (final s in items) {
+      final d = _at(s);
+      groups.putIfAbsent(d == null ? 'Chưa rõ thời gian' : 'Tháng ${_two(d.month)}/${d.year}', () => []).add(s);
+    }
+    return [
+      for (final MapEntry(key: month, value: rows) in groups.entries) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 8),
+          child: Row(children: [
+            Expanded(child: Semantics(header: true, child: Text(month, style: serif(15, weight: FontWeight.w700)))),
+            Text('${rows.length} phiên', style: serif(13, color: T.n700)),
+          ]),
+        ),
+        for (final (i, s) in rows.indexed) _timelineRow(s, first: i == 0, last: i == rows.length - 1),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => PScreen(
-    bottom:
-        ModalRoute.of(context)?.settings.arguments ==
-            ConsultHistoryOrigin.profile
+    bottom: ModalRoute.of(context)?.settings.arguments == ConsultHistoryOrigin.profile
         ? null
         : const PharmTabBar(active: 'p17'),
     onRefresh: _refresh,
-    top: PharmTopBar(
-      kicker: '',
-      title: 'Lịch sử tư vấn',
-      back: true,
-      onBack: () => back(context),
-    ),
+    top: PharmTopBar(kicker: '', title: 'Lịch sử tư vấn', back: true, onBack: () => back(context)),
     body: PharmTabContent(
       child: FutureBuilder<List<ConsultSession>>(
         future: _future,
         builder: (context, snap) {
-          final items = snap.data;
-          if (items == null && snap.connectionState != ConnectionState.done) {
+          final all = snap.data;
+          if (all == null && snap.connectionState != ConnectionState.done) {
             return const LinearProgressIndicator(color: T.primary);
           }
           if (snap.hasError) {
-            return ConnectionRetry(
-              message: 'Chưa tải được lịch sử tư vấn.',
-              onRetry: _refresh,
-            );
+            return ConnectionRetry(message: 'Chưa tải được lịch sử tư vấn.', onRetry: _refresh);
           }
-          if (items == null || items.isEmpty) {
-            return const Panel.neutral('Chưa có phiên tư vấn nào đã kết thúc.');
-          }
+          final items = [
+            for (final s in all ?? const <ConsultSession>[])
+              if (_filter == 'ALL' || s.status == _filter) s,
+          ];
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _row(item),
-                ),
+              _filters(),
+              if (items.isEmpty) ...[
+                const SizedBox(height: 12),
+                Panel.neutral(switch (_filter) {
+                  'ACTIVE' => 'Không có phiên nào đang tư vấn.',
+                  'COMPLETED' => 'Chưa có phiên tư vấn nào đã kết thúc.',
+                  _ => 'Chưa có phiên tư vấn nào.',
+                }),
+              ] else
+                ..._months(items),
             ],
           );
         },

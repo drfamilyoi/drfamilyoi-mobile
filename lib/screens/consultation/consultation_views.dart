@@ -8,6 +8,7 @@ import '../../features/consultation/consultation_controller.dart';
 import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_names.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -512,7 +513,7 @@ class _RequestState extends State<ConsultationRequestView>
             const SizedBox(height: 16),
             Center(
               child: Text(
-                s.pharmacistName,
+                pharmacistTitle(s.pharmacistName),
                 textAlign: TextAlign.center,
                 style: serif(16, weight: FontWeight.w600, color: T.green),
               ),
@@ -522,7 +523,9 @@ class _RequestState extends State<ConsultationRequestView>
               pending
                   ? (_remaining == 0
                         ? 'Đang cập nhật trạng thái…'
-                        : 'Chờ dược sĩ nhận yêu cầu')
+                        : s.autoVoice
+                        ? 'Đang gọi ${pharmacistTitle(s.pharmacistName)}'
+                        : 'Đang chờ ${pharmacistTitle(s.pharmacistName)} nhận yêu cầu')
                   : _outcome(s.status),
               textAlign: TextAlign.center,
               style: serif(23, weight: FontWeight.w600),

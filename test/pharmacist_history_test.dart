@@ -255,4 +255,42 @@ void main() {
         load: () async => (earnings: <Earning>[], payouts: <Payout>[], rate: 0.3, bankLast4: '6789')));
     expect(find.text('Lịch sử từng phiên'), findsOneWidget);
   });
+
+  testWidgets('P34 filters by status and groups sessions by month on a timeline', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    ConsultSession s(String id, String status, DateTime at) => ConsultSession(
+      id: id,
+      status: status,
+      topic: 'Liều dùng',
+      patientId: 'u-$id',
+      pharmacistId: 'ph',
+      patientName: 'Trần Văn $id',
+      pharmacistName: 'Dược sĩ',
+      acceptedAt: at,
+      endedAt: status == 'COMPLETED' ? at.add(const Duration(minutes: 10)) : null,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: P34ConsultHistory(load: () async => [
+        s('A', 'ACTIVE', DateTime(2026, 12, 4, 9)),
+        s('B', 'COMPLETED', DateTime(2026, 12, 2, 9)),
+        s('C', 'COMPLETED', DateTime(2026, 11, 20, 9)),
+      ]),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Tháng 12/2026'), findsOneWidget);
+    expect(find.text('Tháng 11/2026'), findsOneWidget);
+    expect(find.text('BN. Trần Văn A'), findsOneWidget);
+    expect(find.byKey(const ValueKey('p34-timeline-dot-A')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('p34-filter-ACTIVE')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('p34-A')), findsOneWidget);
+    expect(find.byKey(const ValueKey('p34-B')), findsNothing);
+    expect(find.text('Tháng 11/2026'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('p34-filter-COMPLETED')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('p34-A')), findsNothing);
+    expect(find.byKey(const ValueKey('p34-C')), findsOneWidget);
+  });
 }

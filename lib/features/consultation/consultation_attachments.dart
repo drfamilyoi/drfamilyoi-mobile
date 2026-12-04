@@ -475,7 +475,7 @@ class NoteAttachmentPicker extends StatelessWidget {
                 };
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-              '${compact ? 'Tệp đính kèm' : 'ĐÍNH KÈM'} · ${items.length}/$maxAttachmentFiles',
+              '${compact ? 'Tệp đính kèm' : 'ĐÍNH KÈM'} (${items.length}/$maxAttachmentFiles)',
               style: compact
                   ? serif(14, weight: FontWeight.w600)
                   : serif(10.5, weight: FontWeight.w600, color: T.n700, spacing: 1.6),
@@ -508,7 +508,7 @@ class NoteAttachmentPicker extends StatelessWidget {
               ),
             const SizedBox(height: 6),
             Text(
-              'Ảnh, video, tài liệu · mỗi tệp tối đa ${formatBytes(maxAttachmentBytes)}',
+              'Ảnh, video, tài liệu, mỗi tệp tối đa ${formatBytes(maxAttachmentBytes)}',
               style: serif(12, color: T.n600),
             ),
             if (showBlocker && uploads.blocker != null)

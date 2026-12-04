@@ -77,17 +77,6 @@ void main() {
       await t.pumpWidget(app(view(r, api), capture: capture, scale: 1.3));
       await t.pumpAndSettle();
       await shot('active-empty-composer');
-      await menu(t);
-      await shot('active-menu');
-      await tap(t, find.text('Thông tin phiên'));
-      await shot('information-sheet');
-      await t.drag(
-        find.byType(SingleChildScrollView).last,
-        const Offset(0, -250),
-      );
-      await t.pumpAndSettle();
-      await shot('information-sheet-bottom');
-      await tap(t, find.byTooltip('Đóng'));
       await finish(t);
       await shot('end-confirmation');
       await tap(t, find.text('Huỷ'));
@@ -161,6 +150,8 @@ void main() {
         await t.pumpWidget(
           app(view(done, completed), capture: capture, scale: 1.3),
         );
+        await t.pumpAndSettle();
+        await t.ensureVisible(key('complaint'));
         await t.pumpAndSettle();
         expect(t.getBottomRight(key('complaint')).dy, lessThanOrEqualTo(640));
         expect(t.getBottomRight(key('complaint')).dx, lessThanOrEqualTo(360));

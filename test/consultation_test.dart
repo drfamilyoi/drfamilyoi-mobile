@@ -813,20 +813,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-$pharmacist')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tester.ensureVisible(find.text('Tiếp tục thanh toán 45.000₫'));
     await tester.pumpAndSettle();
     expect(
       tester
           .widget<PrimaryButton>(
             find.ancestor(
-              of: find.text('Tiếp tục thanh toán · 45.000₫'),
+              of: find.text('Tiếp tục thanh toán 45.000₫'),
               matching: find.byType(PrimaryButton),
             ),
           )
           .onTap,
       isNull,
     );
-    await tester.tap(find.text('Tiếp tục thanh toán · 45.000₫'));
+    await tester.tap(find.text('Tiếp tục thanh toán 45.000₫'));
     await tester.pump();
     expect(repo.creates, 0);
     expect(find.textContaining('Nhập chủ đề'), findsNothing);

@@ -299,7 +299,7 @@ void main() {
     expect(find.text('45.000₫ / phiên'), findsOneWidget);
     await hub.tap(tester, find.byKey(const ValueKey('message-${f.pharmacist}')));
     await tester.enterText(find.byType(TextField).first, 'Tương tác thuốc');
-    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await hub.tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     expect(find.byType(ConsultationPaymentView), findsOneWidget);
     expect(repo.creates, 0);
     await hub.stop(tester);

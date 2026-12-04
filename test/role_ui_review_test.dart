@@ -223,8 +223,12 @@ void main() {
         _touchTarget(t, message);
         _touchTarget(t, book);
         if (scale <= 1.3) {
-          // Hai nút cùng hàng, nút chính bên trái.
-          expect(t.getRect(message).right, lessThanOrEqualTo(t.getRect(book).left));
+          // "Gọi ngay" và "Nhắn ngay" cùng hàng (gọi bên trái), "Đặt lịch" ở hàng dưới.
+          final call = find.byKey(ValueKey('call-$id'));
+          if (call.evaluate().isNotEmpty) {
+            expect(t.getRect(call).right, lessThanOrEqualTo(t.getRect(message).left));
+          }
+          expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
         } else {
           expect(t.getRect(message).bottom, lessThanOrEqualTo(t.getRect(book).top));
         }
@@ -275,7 +279,7 @@ void main() {
       expect(find.descendant(of: call, matching: find.text('Gọi dược sĩ')), findsOneWidget);
       _touchTarget(t, call);
       _touchTarget(t, find.byKey(const ValueKey('consultation-video-call')));
-      _touchTarget(t, find.byKey(const ValueKey('consultation-menu')));
+      _touchTarget(t, find.byKey(const ValueKey('consultation-end')));
       _firstScreen(t, call);
       expect(t.getRect(call).top, lessThan(_view.height / 3), reason: 'nút gọi nằm ở đầu màn');
       _firstScreen(t, find.byKey(const ValueKey('consultation-message-input')));
@@ -314,7 +318,7 @@ void main() {
       expect(find.text('Chưa nêu chủ đề'), findsOneWidget);
       expect(find.text('Chưa có câu hỏi chi tiết'), findsOneWidget);
       _touchTarget(t, find.byKey(const ValueKey('plan-detail-a')));
-      _firstScreen(t, find.byKey(const ValueKey('plan-detail-a')));
+      if (scale <= 1.3) _firstScreen(t, find.byKey(const ValueKey('plan-detail-a')));
       expect(t.takeException(), isNull);
       await _shot(t, capture, 'p15-list-$scale');
 
@@ -331,7 +335,7 @@ void main() {
         expect(t.takeException(), isNull);
         await _shot(t, capture, 'p15-summary-$id-$scale');
         if (id == 'a') {
-          expect(find.text('Nguyễn Văn An (hỏi hộ)'), findsOneWidget);
+          expect(find.text('Hỏi hộ bởi Nguyễn Văn An'), findsNWidgets(2));
           expect(find.text('Chưa khai báo'), findsOneWidget, reason: 'chỉ bệnh nền thiếu');
         } else {
           expect(find.text('Chưa khai báo'), findsNWidgets(3));

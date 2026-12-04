@@ -13,6 +13,7 @@ import '../../features/consultation/consultation_checkout_api.dart';
 import '../../features/consultation/consultation_eligibility.dart';
 import '../../features/consultation/consultation_history.dart';
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_names.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -242,7 +243,7 @@ class _S55State extends State<S55BookingForm>
   List<String> _week(DateTime serverNow) {
     final today = bookingVn(serverNow);
     return [
-      for (var i = 0; i < 7; i++)
+      for (var i = 0; i < 8; i++)
         DateFormat(
           'yyyy-MM-dd',
         ).format(DateTime.utc(today.year, today.month, today.day + i)),
@@ -421,28 +422,33 @@ class _S55State extends State<S55BookingForm>
                 ShellCard(
                   child: Row(
                     children: [
-                      Avatar(_initials(target.name), size: 52, url: target.avatarUrl),
-                      const SizedBox(width: 14),
+                      Avatar(_initials(target.name), size: 72, url: target.avatarUrl),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              target.name,
-                              style: serif(18, weight: FontWeight.w600),
+                              pharmacistTitle(target.name),
+                              style: serif(19, weight: FontWeight.w700, height: 1.3),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 4),
                             Text(
-                              slots == null
-                                  ? 'Đang tải khung giờ…'
-                                  : 'Mỗi lịch hẹn ${slots.slotMinutes} phút'
-                                        '${_fee?.feeVnd == 0 ? ' · Miễn phí' : _free ? ' · Dùng lượt gói' : _fee == null ? '' : ' · Phí tư vấn: ${vnd(_fee!.feeVnd)}'}',
+                              slots == null ? 'Đang tải khung giờ…' : 'Mỗi lịch hẹn ${slots.slotMinutes} phút',
                               style: serif(14, color: T.n700),
                             ),
+                            if (slots != null && (_fee != null || _free))
+                              Text(
+                                _fee?.feeVnd == 0
+                                    ? 'Miễn phí'
+                                    : _free
+                                    ? 'Dùng lượt gói'
+                                    : 'Phí tư vấn: ${vnd(_fee!.feeVnd)}',
+                                style: serif(14, color: T.n700),
+                              ),
                           ],
                         ),
                       ),
-                      const Icon(PhosphorIconsRegular.calendarCheck, size: 26, color: T.green),
                     ],
                   ),
                 ),
@@ -627,7 +633,7 @@ class _S55State extends State<S55BookingForm>
       const SizedBox(height: 10),
       if (_day == null)
         Text(
-          'Dược sĩ chưa có khung giờ trống trong 7 ngày tới.',
+          'Dược sĩ chưa có khung giờ trống trong 8 ngày tới.',
           style: serif(15, color: T.n700),
         )
       else
