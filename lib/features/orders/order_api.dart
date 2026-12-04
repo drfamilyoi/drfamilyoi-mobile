@@ -208,6 +208,16 @@ class OrderDraft {
 
 typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available});
 
+/// DFOI-498: phí giao hàng 0–100.000₫ — cùng luật với ràng buộc của migration 179.
+const maxDeliveryFeeVnd = 100000;
+
+String? deliveryFeeError(String? value) {
+  final fee = int.tryParse(value?.trim() ?? '');
+  return fee == null || fee < 0 || fee > maxDeliveryFeeVnd
+      ? 'Nhập phí giao hàng từ 0 đến 100.000 ₫.'
+      : null;
+}
+
 abstract interface class PrescriptionOrderPricing {
   Future<Order> pricePrescription(String id, List<OrderPriceLine> lines, int deliveryFeeVnd, Map<String, String> packaging);
 }

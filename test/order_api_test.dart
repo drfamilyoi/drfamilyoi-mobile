@@ -161,4 +161,15 @@ void main() {
       'deliveryFeeVnd': 10000,
     });
   });
+
+  test('DFOI-498: delivery fee is 0 to 100.000 ₫', () {
+    const message = 'Nhập phí giao hàng từ 0 đến 100.000 ₫.';
+    expect(deliveryFeeError('0'), isNull);
+    expect(deliveryFeeError(' 100000 '), isNull);
+    expect(deliveryFeeError('100001'), message);
+    expect(deliveryFeeError('-1'), message);
+    expect(deliveryFeeError(''), message);
+    expect(deliveryFeeError(null), message);
+    expect(deliveryFeeError('10.000'), message);
+  });
 }
