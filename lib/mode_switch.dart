@@ -174,39 +174,59 @@ void listenForSignOut() {
 final _logoutConfirmations = <NavigatorState>{};
 
 /// Explicit logout buttons ask first; automatic session expiry stays immediate.
+///
+/// Dược sĩ đang trong ca trên máy này: hộp thoại nói rõ đăng xuất sẽ kết thúc ca; đồng ý thì ra ca
+/// (`pharmacist_duty` STOP) rồi mới đăng xuất. Ra ca lỗi thì không đăng xuất — ca không bị bỏ lơ lửng.
+/// [pharmacist] / [readDuty] / [stopDuty] chỉ test truyền vào.
 Future<void> confirmSignOutEverywhere(
   BuildContext context, {
   String? message,
+  @visibleForTesting bool? pharmacist,
+  @visibleForTesting Future<PharmacistDutyState> Function()? readDuty,
+  @visibleForTesting Future<void> Function()? stopDuty,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (!_logoutConfirmations.add(navigator)) return;
   try {
+    final isPharmacist =
+        pharmacist ?? (Backend.ready && currentSession.value.stage.isPharmacist);
+    var onShift = false;
+    if (isPharmacist) {
+      try {
+        final duty = await (readDuty ?? PharmacistRepo.duty)();
+        onShift = duty == PharmacistDutyState.on || duty == PharmacistDutyState.confirm;
+      } on PharmError {
+        toast('Không kiểm tra được ca trực. Vui lòng thử lại.');
+        return;
+      }
+      if (!context.mounted) return;
+    }
     final confirmed = await showClinicalConfirmation(
       context,
-      ClinicalConfirmation(
-        title: 'Đăng xuất?',
-        message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
-        confirmLabel: 'Đăng xuất',
-        destructive: true,
-      ),
+      onShift
+          ? const ClinicalConfirmation(
+              title: 'Bạn đang trong ca trực',
+              message: 'Đăng xuất sẽ kết thúc ca trực của bạn. Bạn có muốn tiếp tục?',
+              confirmLabel: 'Ra ca và đăng xuất',
+              destructive: true,
+            )
+          : const ClinicalConfirmation(
+              title: 'Đăng xuất?',
+              message: 'Bạn cần đăng nhập lại để truy cập tài khoản trên thiết bị này.',
+              confirmLabel: 'Đăng xuất',
+              destructive: true,
+            ),
     );
-    if (confirmed == true && context.mounted) {
-      if (Backend.ready && currentSession.value.stage.isPharmacist) {
-        PharmacistDutyState duty;
-        try {
-          duty = await PharmacistRepo.duty();
-        } on PharmError {
-          toast('Không kiểm tra được ca trực. Vui lòng thử lại.');
-          return;
-        }
-        if (duty == PharmacistDutyState.on || duty == PharmacistDutyState.confirm) {
-          toast('Hãy ra ca trên thiết bị này trước khi đăng xuất.');
-          return;
-        }
-        if (!context.mounted) return;
+    if (confirmed != true || !context.mounted) return;
+    if (onShift) {
+      try {
+        await (stopDuty ?? () => PharmacistRepo.setDuty(false))();
+      } on PharmError catch (e) {
+        toast(e.message.isEmpty ? 'Không ra ca được. Vui lòng thử lại.' : e.message);
+        return;
       }
-      await signOutEverywhere(message: message);
     }
+    await signOutEverywhere(message: message);
   } finally {
     _logoutConfirmations.remove(navigator);
   }
