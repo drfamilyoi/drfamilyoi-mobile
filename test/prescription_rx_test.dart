@@ -1,6 +1,8 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/orders/prescription_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 OcrDrug _ocr({
   String name = 'Amoxicillin 500mg',
@@ -106,5 +108,64 @@ void main() {
       [('Số ngày dùng', '7 ngày', '5 ngày')],
     );
     expect(rxChanges(const Rx(), const Rx(days: 5)), [('Số ngày dùng', '—', '5 ngày')]);
+  });
+
+  Future<void> pump(WidgetTester t, Widget child) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(320, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      builder: (context, c) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)),
+        child: c!,
+      ),
+      home: Scaffold(body: SingleChildScrollView(child: child)),
+    ));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('RxFacts shows labelled rows and the OCR doubt', (t) async {
+    await pump(t, const RxFacts(Rx(dose: 1, doseUnit: 'viên', days: 7, uncertain: true)));
+    expect(find.text('Liều mỗi lần'), findsOneWidget);
+    expect(find.text('1 viên'), findsOneWidget);
+    expect(find.text('Số ngày dùng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-uncertain')), findsOneWidget);
+    expect(find.textContaining(' · '), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('RxFacts shows what the pharmacist changed and why', (t) async {
+    await pump(t, const RxFacts(Rx(days: 5), original: Rx(days: 7), reason: 'Toa ghi 5 ngày'));
+    expect(find.text('Dược sĩ đã chỉnh liều'), findsOneWidget);
+    expect(find.text('Số ngày dùng: 7 ngày → 5 ngày'), findsOneWidget);
+    expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
+  });
+
+  testWidgets('RxFacts for a first dosage written by the pharmacist', (t) async {
+    await pump(t, const RxFacts(Rx(days: 5), original: Rx(), reason: 'Uống no'));
+    expect(find.text('Dược sĩ ghi liều dùng'), findsOneWidget);
+    expect(find.text('Ghi chú: Uống no'), findsOneWidget);
+  });
+
+  testWidgets('RxFieldsEditor edits each field and reports a bad value', (t) async {
+    final rx = RxControllers(const Rx(dose: 1, doseUnit: 'viên'));
+    addTearDown(rx.dispose);
+    await pump(t, RxFieldsEditor(rx: rx, keyPrefix: 'e'));
+    expect(t.widget<TextField>(find.byKey(const ValueKey('e-dose'))).controller!.text, '1');
+    await t.enterText(find.byKey(const ValueKey('e-days')), '5');
+    await t.enterText(find.byKey(const ValueKey('e-times')), '2');
+    await t.pump();
+    expect(rx.value, const Rx(dose: 1, doseUnit: 'viên', timesPerDay: 2, days: 5));
+    expect(rx.error, isNull);
+    await t.enterText(find.byKey(const ValueKey('e-dose')), '0');
+    await t.pump();
+    expect(find.byKey(const ValueKey('e-error')), findsOneWidget);
+    expect(rx.error, 'Liều mỗi lần phải lớn hơn 0 và không quá 100.');
+    await t.enterText(find.byKey(const ValueKey('e-days')), 'năm');
+    await t.enterText(find.byKey(const ValueKey('e-dose')), '1');
+    await t.pump();
+    expect(rx.error, 'Nhập số nguyên cho số ngày dùng.');
+    expect(t.takeException(), isNull);
   });
 }

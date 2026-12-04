@@ -139,3 +139,190 @@ List<(String, String, String)> rxChanges(Rx before, Rx after) {
       if (a[label] != b[label]) (label, a[label] ?? '—', b[label] ?? '—'),
   ];
 }
+
+/// Ô nhập cho một [Rx]; [value] đọc lại, [error] nói ô nào sai.
+class RxControllers {
+  RxControllers(Rx rx)
+    : uncertain = rx.uncertain,
+      strength = TextEditingController(text: rx.strength ?? ''),
+      dose = TextEditingController(text: rx.dose == null ? '' : fmtQty(rx.dose!)),
+      doseUnit = TextEditingController(text: rx.doseUnit ?? ''),
+      timesPerDay = TextEditingController(text: rx.timesPerDay?.toString() ?? ''),
+      days = TextEditingController(text: rx.days?.toString() ?? ''),
+      quantity = TextEditingController(text: rx.quantity == null ? '' : fmtQty(rx.quantity!)),
+      quantityUnit = TextEditingController(text: rx.quantityUnit ?? ''),
+      instructions = TextEditingController(text: rx.instructions ?? '');
+
+  final bool uncertain;
+  final TextEditingController strength, dose, doseUnit, timesPerDay, days, quantity, quantityUnit, instructions;
+
+  List<TextEditingController> get _all =>
+      [strength, dose, doseUnit, timesPerDay, days, quantity, quantityUnit, instructions];
+
+  late final Listenable listenable = Listenable.merge(_all);
+
+  static String? _text(TextEditingController c) {
+    final t = c.text.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  Rx get value => Rx(
+    strength: _text(strength),
+    dose: parseQty(dose.text),
+    doseUnit: _text(doseUnit),
+    timesPerDay: int.tryParse(timesPerDay.text.trim()),
+    days: int.tryParse(days.text.trim()),
+    quantity: parseQty(quantity.text),
+    quantityUnit: _text(quantityUnit),
+    instructions: _text(instructions),
+    uncertain: uncertain,
+  );
+
+  String? get error {
+    for (final (c, label) in [(dose, 'liều mỗi lần'), (quantity, 'số lượng')]) {
+      if (c.text.trim().isNotEmpty && parseQty(c.text) == null) return 'Nhập số cho $label.';
+    }
+    for (final (c, label) in [(timesPerDay, 'số lần mỗi ngày'), (days, 'số ngày dùng')]) {
+      if (c.text.trim().isNotEmpty && int.tryParse(c.text.trim()) == null) {
+        return 'Nhập số nguyên cho $label.';
+      }
+    }
+    return value.error;
+  }
+
+  void dispose() {
+    for (final c in _all) {
+      c.dispose();
+    }
+  }
+}
+
+/// Các ô của [RxControllers], khoá `<keyPrefix>-strength|dose|dose-unit|times|days|quantity|quantity-unit|instructions|error`.
+class RxFieldsEditor extends StatelessWidget {
+  const RxFieldsEditor({super.key, required this.rx, required this.keyPrefix, this.enabled = true});
+
+  final RxControllers rx;
+  final String keyPrefix;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget field(TextEditingController c, String name, String label,
+            {int max = 20, TextInputType? keyboard, int lines = 1}) =>
+        TextField(
+          key: ValueKey('$keyPrefix-$name'),
+          controller: c,
+          enabled: enabled,
+          maxLength: max,
+          minLines: 1,
+          maxLines: lines,
+          keyboardType: keyboard,
+          decoration: InputDecoration(labelText: label, counterText: ''),
+        );
+    Widget pair(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(flex: 3, child: a), const SizedBox(width: 12), Expanded(flex: 2, child: b)],
+    );
+    const decimal = TextInputType.numberWithOptions(decimal: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        field(rx.strength, 'strength', 'Hàm lượng', max: 50),
+        const SizedBox(height: 12),
+        pair(field(rx.dose, 'dose', 'Liều mỗi lần', max: 8, keyboard: decimal),
+            field(rx.doseUnit, 'dose-unit', 'Đơn vị')),
+        const SizedBox(height: 12),
+        pair(field(rx.timesPerDay, 'times', 'Số lần mỗi ngày', max: 2, keyboard: TextInputType.number),
+            field(rx.days, 'days', 'Số ngày', max: 3, keyboard: TextInputType.number)),
+        const SizedBox(height: 12),
+        pair(field(rx.quantity, 'quantity', 'Số lượng', max: 8, keyboard: decimal),
+            field(rx.quantityUnit, 'quantity-unit', 'Đơn vị')),
+        const SizedBox(height: 12),
+        field(rx.instructions, 'instructions', 'Cách dùng', max: 300, lines: 4),
+        ListenableBuilder(
+          listenable: rx.listenable,
+          builder: (_, _) => switch (rx.error) {
+            final e? => Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(e, key: ValueKey('$keyPrefix-error'), style: serif(13, color: T.red)),
+            ),
+            null => const SizedBox.shrink(),
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// Liều của một dòng, mỗi trường một hàng có nhãn. [original] khác null = dược sĩ đã chỉnh (DFOI-497).
+class RxFacts extends StatelessWidget {
+  const RxFacts(this.rx, {super.key, this.original, this.reason, this.flagUncertain = true});
+
+  final Rx rx;
+  final Rx? original;
+  final String? reason;
+
+  /// Hiện cờ "máy đọc chưa chắc"; tắt sau khi dược sĩ đã xem toa.
+  final bool flagUncertain;
+
+  @override
+  Widget build(BuildContext context) {
+    final before = original;
+    final note = reason?.trim();
+    final firstDose = before != null && before.isEmpty;
+    final changes = before == null || firstDose ? const <(String, String, String)>[] : rxChanges(before, rx);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (flagUncertain && rx.uncertain)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.warning_amber_rounded, size: 18, color: T.amber),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Máy đọc chưa chắc chắn. Đối chiếu với ảnh toa.',
+                    key: const ValueKey('rx-uncertain'),
+                    style: serif(13, color: T.amber),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final (label, value) in rx.facts)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: Text(label, style: serif(13, color: T.n700))),
+                const SizedBox(width: 8),
+                Expanded(flex: 3, child: Text(value, style: serif(14, weight: FontWeight.w600))),
+              ],
+            ),
+          ),
+        if (firstDose || changes.isNotEmpty)
+          Container(
+            key: const ValueKey('rx-changes'),
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: T.amberTint, borderRadius: BorderRadius.circular(8)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(firstDose ? 'Dược sĩ ghi liều dùng' : 'Dược sĩ đã chỉnh liều',
+                    style: serif(14, weight: FontWeight.w700, color: T.amber)),
+                for (final (label, from, to) in changes)
+                  Text('$label: $from → $to', style: serif(13, color: T.ink)),
+                if (note != null && note.isNotEmpty)
+                  Text(firstDose ? 'Ghi chú: $note' : 'Lý do: $note', style: serif(13, color: T.ink)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
