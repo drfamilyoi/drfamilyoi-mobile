@@ -5,6 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
+/// Nút "Gỡ liên kết" Google ở S53 và p42 — ẩn theo yêu cầu (04/12/2026), code giữ nguyên.
+/// Đổi thành true để hiện lại.
+const showUnlinkGoogle = false;
+
 class AccountSecurity {
   final String? phone; // users.phone — 088 chỉ chép số đã xác minh
   final String? email;
