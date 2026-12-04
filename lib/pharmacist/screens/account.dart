@@ -12,6 +12,7 @@ import '../../core/widgets/terms_reader.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show UserIdentity;
+import '../../features/account/account_security.dart' show showUnlinkGoogle;
 import '../../features/auth/auth_service.dart' as auth;
 import '../../features/auth/resend_cooldown.dart';
 import '../data/backend.dart';
@@ -923,7 +924,7 @@ class _P42DataAccountState extends State<P42DataAccount> {
                   ]),
                 ),
               ]),
-              if (google != null)
+              if (showUnlinkGoogle && google != null)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(

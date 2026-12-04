@@ -1668,7 +1668,7 @@ class _S53State extends State<S53> {
               subtitle: d.google == null ? 'Chưa liên kết' : (d.googleEmail ?? 'Đã liên kết'),
               divider: false,
             ),
-            if (d.google != null)
+            if (showUnlinkGoogle && d.google != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
