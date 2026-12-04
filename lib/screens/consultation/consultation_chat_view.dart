@@ -17,6 +17,9 @@ import '../../features/consultation/consultation_runtime.dart';
 import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
+import '../../features/consultation/consultation_names.dart';
+import '../../features/consultation/consultation_start_notice.dart';
+import '../../features/profile/profile_service.dart' show initials;
 
 const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
 
@@ -129,6 +132,12 @@ class _ChatState extends State<PatientConsultationChatView>
         if (!_autoVoiceAttempts.add(session.id)) return;
         if (_autoVoiceAttempts.length > 64) _autoVoiceAttempts.remove(_autoVoiceAttempts.first);
         unawaited(_call(false, session.pharmacistName));
+      });
+    }
+    if (session != null && _visible && _foreground && shouldAnnounceStart(session, DateTime.now())) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false || !_current(owner)) return;
+        unawaited(announceConsultationStart(context, session, asPharmacist: false));
       });
     }
   }
@@ -339,23 +348,47 @@ class _ChatState extends State<PatientConsultationChatView>
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (context) => ClinicalChoiceSheet(
-      title: 'Thông tin phiên',
-      children: [
-        const SizedBox(height: 10),
-        Text(session.pharmacistName, style: serif(18, weight: FontWeight.w700)),
-        if (session.acceptedAt != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text('Bắt đầu lúc ${consultationTime(session.acceptedAt!)}',
-                style: serif(14, color: T.n700)),
+    builder: (context) {
+      final ended = session.status == ConsultationStatus.completed;
+      final rating = switch (_rated) {
+        true => 'Đã đánh giá',
+        false => 'Chưa đánh giá',
+        null => 'Chưa kiểm tra được',
+      };
+      return ClinicalChoiceSheet(
+        title: 'Thông tin phiên',
+        children: [
+          const SizedBox(height: 10),
+          Row(children: [
+            Avatar(initials(session.pharmacistName), size: 56, url: session.pharmacistAvatarUrl),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Dược sĩ tư vấn', style: serif(13, color: T.n700)),
+                Text(pharmacistTitle(session.pharmacistName),
+                    style: serif(18, weight: FontWeight.w700, height: 1.3)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 16),
+          microLabel('THỜI GIAN'),
+          const SizedBox(height: 4),
+          ConsultationFactRow('Trạng thái', ended ? 'Đã kết thúc' : 'Đang tư vấn'),
+          ConsultationFactRow(
+            'Bắt đầu lúc',
+            session.acceptedAt == null ? 'Chưa có' : consultationTime(session.acceptedAt!),
           ),
-        const SizedBox(height: 14),
-        _opening(session),
-        if (session.status == ConsultationStatus.completed)
-          Text(_completionText(session), style: serif(14, height: 1.45)),
-      ],
-    ),
+          if (ended)
+            for (final (l, v) in consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty))
+              ConsultationFactRow(l, v),
+          if (ended) ConsultationFactRow('Đánh giá', rating),
+          const SizedBox(height: 16),
+          microLabel('YÊU CẦU'),
+          const SizedBox(height: 6),
+          _opening(session),
+        ],
+      );
+    },
   );
 
   Widget _opening(ConsultationSession session) => Container(
@@ -401,97 +434,73 @@ class _ChatState extends State<PatientConsultationChatView>
     ),
   );
 
-  String _completionText(ConsultationSession session) {
-    final end = session.endedAt, start = session.acceptedAt;
-    final time = end == null
-        ? 'Đã kết thúc · Chưa có giờ kết thúc'
-        : 'Đã kết thúc lúc ${consultationTime(end)}';
-    final chat = start != null && end != null && !end.isBefore(start)
-        ? 'Phiên chat ${end.difference(start).inMinutes} phút'
-        : 'Chưa có thời lượng';
-    final log = _calls?.log ?? CallLog.empty;
-    final calls = log.count == 0
-        ? ''
-        : ' · Gọi ${formatCallDuration(log.totalConnectedSeconds)} (${log.count} cuộc gọi)';
-    return '$time · $chat$calls';
-  }
-
-  Widget _footer(ConsultationSession session) => Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-    decoration: const BoxDecoration(
-      color: T.shell,
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          _completionText(session),
-          style: serif(14, weight: FontWeight.w600),
-        ),
-        Text('Chỉ đọc', style: serif(13, color: T.n700)),
-        if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
-        if (!_ratingBusy && _rated == null)
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('Chưa kiểm tra được đánh giá.', style: serif(13)),
-              TextButton(
-                key: const ValueKey('consultation-rating-retry'),
-                onPressed: _refreshRating,
-                child: const Text('Thử lại'),
-              ),
-            ],
-          ),
-        const SizedBox(height: 8),
-        Row(
+  Widget _footer(ConsultationSession session) => ConsultationEndedPanel(
+    peerName: pharmacistTitle(session.pharmacistName),
+    peerRole: 'Dược sĩ tư vấn',
+    peerAvatarUrl: session.pharmacistAvatarUrl,
+    facts: consultationEndFacts(session.acceptedAt, session.endedAt, _calls?.log ?? CallLog.empty),
+    onHome: () => Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst),
+    actions: [
+      if (_ratingBusy) Text('Đang kiểm tra đánh giá…', style: serif(13)),
+      if (!_ratingBusy && _rated == null)
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!_ratingBusy && _rated == false) ...[
-              Expanded(
-                child: FilledButton(
-                  key: const ValueKey('consultation-rate'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: T.green,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: _rate,
-                  child: const Text('Đánh giá'),
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: OutlinedButton(
-                key: const ValueKey('consultation-complaint'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: T.green,
-                  backgroundColor: T.greenTint,
-                  side: BorderSide.none,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () {
-                  if (!_completed || controller.sessionId != session.id) return;
-                  Navigator.of(context).pushNamed('s42', arguments: session.id);
-                },
-                child: const Text('Khiếu nại'),
-              ),
+            Text('Chưa kiểm tra được đánh giá.', style: serif(13)),
+            TextButton(
+              key: const ValueKey('consultation-rating-retry'),
+              onPressed: _refreshRating,
+              child: const Text('Thử lại'),
             ),
           ],
         ),
-      ],
-    ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          if (!_ratingBusy && _rated == false) ...[
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('consultation-rate'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: T.green,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: const StadiumBorder(),
+                ),
+                onPressed: _rate,
+                child: const Text('Đánh giá'),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('consultation-complaint'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: T.green,
+                backgroundColor: T.greenTint,
+                side: BorderSide.none,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () {
+                if (!_completed || controller.sessionId != session.id) return;
+                Navigator.of(context).pushNamed('s42', arguments: session.id);
+              },
+              child: const Text('Khiếu nại'),
+            ),
+          ),
+        ],
+      ),
+    ],
   );
 
   Widget _header(ConsultationSession? session) {
     final owner = controller;
     final active =
         _destinationValid && controller.canCompose && controller.error == null;
-    final name = session?.pharmacistName ?? 'Cuộc tư vấn';
-    final words = name
+    final name = session == null ? 'Cuộc tư vấn' : pharmacistTitle(session.pharmacistName);
+    final words = (session?.pharmacistName ?? name)
         .trim()
         .split(RegExp(r'\s+'))
         .where((s) => s.isNotEmpty)
@@ -570,45 +579,32 @@ class _ChatState extends State<PatientConsultationChatView>
           ),
           if (session != null && _destinationValid && controller.accountValid) ...[
             const SizedBox(width: 6),
-            PopupMenuButton<String>(
-              key: const ValueKey('consultation-menu'),
-              tooltip: 'Tùy chọn phiên',
-              color: T.shell,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Container(
-                width: 48,
-                height: 48,
-                decoration: const BoxDecoration(color: T.shell, shape: BoxShape.circle),
-                child: const Icon(PhosphorIconsBold.dotsThreeVertical, size: 22, color: T.ink),
-              ),
-              onSelected: (value) {
-                if (!_current(owner)) return;
-                if (value == 'info') {
-                  _info(owner.current!.session);
-                }
-                if (value == 'end') {
-                  _end();
-                }
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(
-                  value: 'info',
-                  child: Text('Thông tin phiên'),
+            if (active)
+              IconButton(
+                key: const ValueKey('consultation-end'),
+                tooltip: 'Kết thúc phiên',
+                onPressed: _ending ? null : _end,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  backgroundColor: T.redTint,
+                  shape: const CircleBorder(),
                 ),
-                if (active)
-                  PopupMenuItem(
-                    value: 'end',
-                    enabled: !_ending,
-                    key: const ValueKey('consultation-end'),
-                    child: const Text(
-                      'Kết thúc phiên',
-                      style: TextStyle(color: T.red),
-                    ),
-                  ),
-              ],
-            ),
+                icon: const ConsultationExitIcon(color: T.red),
+              )
+            else
+              IconButton(
+                key: const ValueKey('consultation-info'),
+                tooltip: 'Thông tin phiên',
+                onPressed: () {
+                  if (_current(owner) && owner.current != null) _info(owner.current!.session);
+                },
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(48),
+                  backgroundColor: T.shell,
+                  shape: const CircleBorder(),
+                ),
+                icon: const Icon(PhosphorIconsRegular.info, size: 22, color: T.ink),
+              ),
           ],
         ],
       );
@@ -733,13 +729,7 @@ class _ChatState extends State<PatientConsultationChatView>
                   style: const TextStyle(color: T.red),
                 ),
               if (controller.peerTyping && controller.canCompose)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(
-                    'Dược sĩ đang nhập…',
-                    style: serif(14, color: T.n700),
-                  ),
-                ),
+                ConsultationTypingIndicator(pharmacistTitle(session?.pharmacistName ?? '')),
               if (session?.status == ConsultationStatus.completed)
                 _footer(session!)
               else ...[

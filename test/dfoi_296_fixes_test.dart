@@ -62,7 +62,7 @@ void main() {
           find.byKey(const ValueKey('consultation-topic')),
           'Topic',
         );
-        await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+        await hub.tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
         await payThrough(tester);
         expect(find.byType(ConsultationRequestView), findsOneWidget);
         repo.value = f.detail(ConsultationStatus.active);
@@ -98,15 +98,15 @@ void main() {
     // Chưa có chủ đề: nút mờ, không có lỗi nào.
     expect(tester
             .widget<PrimaryButton>(
-              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+              find.ancestor(of: find.text('Tiếp tục thanh toán 45.000₫'), matching: find.byType(PrimaryButton)),
             )
             .onTap, isNull);
-    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await hub.tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsNothing);
     await hub.tap(tester, find.text('Tương tác thuốc'));
     expect(tester
             .widget<PrimaryButton>(
-              find.ancestor(of: find.text('Tiếp tục thanh toán · 45.000₫'), matching: find.byType(PrimaryButton)),
+              find.ancestor(of: find.text('Tiếp tục thanh toán 45.000₫'), matching: find.byType(PrimaryButton)),
             )
             .onTap, isNotNull);
     await tester.enterText(
@@ -117,7 +117,7 @@ void main() {
       find.byKey(const ValueKey('consultation-note')),
       'x' * 2001,
     );
-    await hub.tap(tester, find.text('Tiếp tục thanh toán · 45.000₫'));
+    await hub.tap(tester, find.text('Tiếp tục thanh toán 45.000₫'));
     expect(repo.creates, 0);
     expect(find.text('Nhập chủ đề từ 1–200 ký tự.'), findsOneWidget);
     expect(find.text('Ghi chú tối đa 2000 ký tự.'), findsOneWidget);

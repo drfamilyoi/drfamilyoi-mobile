@@ -9,6 +9,7 @@ import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../data/backend.dart';
+import '../data/patient_brief.dart';
 import 'request_summary.dart';
 import '../design.dart';
 import '../data/session.dart';
@@ -245,14 +246,16 @@ class _QueueState extends State<P15ConsultationQueue>
                   // DFOI-376: yêu cầu ghép nhanh bằng lượt, phát cho mọi dược sĩ đang trực.
                   SectionHead(
                     'Đang chờ',
-                    trailing: LinkBtn(
-                      'Làm mới',
-                      onTap: controller.accountValid
+                    trailing: IconButton(
+                      key: const ValueKey('p15-refresh'),
+                      tooltip: 'Làm mới',
+                      onPressed: controller.accountValid
                           ? () {
                               controller.refresh();
                               _planKey.currentState?.refresh();
                             }
                           : null,
+                      icon: const PhosphorIcon(PhosphorIconsRegular.arrowClockwise, size: 20, color: T.primary),
                     ),
                   ),
                   Text(
@@ -347,6 +350,7 @@ class _QueueState extends State<P15ConsultationQueue>
         attachmentCounter: (label) => NoteAttachments(sessionId: item.id, countBuilder: label),
         attachmentGallery: NoteAttachments(sessionId: item.id),
         footnote: 'Yêu cầu hết hạn sau 15 phút theo thời gian máy chủ.',
+        brief: PatientBriefs.of(item.id),
       );
 
   Future<void> _detail(ConsultationPendingRequest item) async {

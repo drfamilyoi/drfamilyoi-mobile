@@ -551,7 +551,7 @@ void main() {
       expect(find.descendant(of: find.byKey(const ValueKey('note-upload-2')), matching: find.text('PDF')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('note-attach')), findsOneWidget);
-      expect(find.text('ĐÍNH KÈM · 3/5'), findsOneWidget);
+      expect(find.text('ĐÍNH KÈM (3/5)'), findsOneWidget);
       u.add([_pdf, _pdf]);
       await tester.pump();
       await tester.pump();

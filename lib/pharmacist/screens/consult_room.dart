@@ -16,6 +16,8 @@ import '../../features/consultation/consultation_chat_controller.dart';
 import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_models.dart';
+import '../../features/consultation/consultation_names.dart';
+import '../../features/consultation/consultation_start_notice.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -132,6 +134,13 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         selection: TextSelection.collapsed(offset: chat.draft.length),
       );
     }
+    final session = chat?.current?.session;
+    if (session != null && _visible && _foreground && shouldAnnounceStart(session, DateTime.now())) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false || _chat != chat) return;
+        unawaited(announceConsultationStart(context, session, asPharmacist: true));
+      });
+    }
     if (mounted) setState(() {});
   }
 
@@ -238,37 +247,40 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     bool enabled = true,
   }) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: Material(
-      color: T.shell,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        key: ValueKey('p19-shortcut-$to'),
-        customBorder: const StadiumBorder(),
-        onTap: enabled ? () => go(context, to, _id) : null,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showProfileIcon) ...[
-                Icon(
-                  PhosphorIconsRegular.identificationCard,
-                  size: 17,
-                  color: enabled ? T.primary : T.n700,
+    child: Semantics(
+      enabled: enabled,
+      child: Material(
+        color: enabled ? T.shell : T.n200,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          key: ValueKey('p19-shortcut-$to'),
+          customBorder: const StadiumBorder(),
+          onTap: enabled ? () => go(context, to, _id) : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showProfileIcon) ...[
+                  Icon(
+                    PhosphorIconsRegular.identificationCard,
+                    size: 17,
+                    color: enabled ? T.primary : T.n500,
+                  ),
+                  const SizedBox(width: 7),
+                ],
+                Text(
+                  label,
+                  style: serif(
+                    14,
+                    weight: FontWeight.w600,
+                    color: enabled ? T.ink : T.n500,
+                  ),
                 ),
-                const SizedBox(width: 7),
               ],
-              Text(
-                label,
-                style: serif(
-                  14,
-                  weight: FontWeight.w600,
-                  color: enabled ? T.ink : T.n700,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -311,9 +323,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
     final current = chat?.current;
     if (chat == null) return 'Chưa mở phiên nào.';
     if (current == null) return chat.loading ? 'Đang tải phiên tư vấn…' : 'Chưa tải được phiên tư vấn.';
-    return current.session.status == ConsultationStatus.completed
-        ? 'Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'
-        : 'Phiên không nhận tin nhắn mới.';
+    return 'Phiên không nhận tin nhắn mới.';
   }
 
   @override
@@ -382,11 +392,16 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(chat!.validation!, style: serif(14, color: T.red)),
             ),
-          if (chat?.peerTyping == true)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Text('Bệnh nhân đang nhập…', style: serif(14, color: T.n700)),
-            ),
+          if (chat?.peerTyping == true) ConsultationTypingIndicator(patientTitle(s?.patientName ?? '')),
+          if (loaded?.status == ConsultationStatus.completed)
+            ConsultationEndedPanel(
+              peerName: patientTitle(loaded!.patientName),
+              peerRole: 'Bệnh nhân',
+              peerAvatarUrl: loaded.patientAvatarUrl,
+              facts: consultationEndFacts(loaded.acceptedAt, loaded.endedAt, _calls?.log ?? CallLog.empty),
+              onHome: () => goTab(context, 'p11'),
+            )
+          else
           Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: const BoxDecoration(
@@ -562,8 +577,9 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
                         showProfileIcon: true,
                         enabled: active && _id != null,
                       ),
-                      _tab('Thuốc đang dùng', 'p21'),
-                      _tab('Tra dược thư', 'p23'),
+                      _tab('Thuốc đang dùng', 'p21', enabled: active && _id != null),
+                      // Lịch sử (phiên đã kết thúc): không tra dược thư (phản hồi 04/12).
+                      if (loaded?.status != ConsultationStatus.completed) _tab('Tra dược thư', 'p23'),
                       _tab('Ghi chú', 'p24'),
                     ],
                   ),

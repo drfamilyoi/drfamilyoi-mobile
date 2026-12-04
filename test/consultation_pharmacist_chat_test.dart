@@ -462,7 +462,8 @@ void main() {
       pushes.add(ConsultationPush('CONSULTATION_STATE', f.session, f.event, ConsultationRole.pharmacist));
       await _settle(tester);
       expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
-      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-ended-panel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-home')), findsOneWidget);
       expect(find.text('Kết thúc ca'), findsNothing);
       expect(find.text('Chào dược sĩ'), findsOneWidget); // lịch sử vẫn đọc được
       await tester.pumpWidget(const SizedBox());
@@ -478,7 +479,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(ends, 1);
       expect(find.byKey(const ValueKey('consultation-message-input')), findsNothing);
-      expect(find.text('Phiên đã kết thúc. Chỉ xem lại, không nhắn thêm được.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-ended-panel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('consultation-home')), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // snackbar
       await tester.pumpWidget(const SizedBox());
     });
@@ -531,6 +533,22 @@ void main() {
               ConsultationRole.patient, ConsultationDestinationKind.chat, f.detail(ConsultationStatus.active)));
       expect(find.text('Không có quyền mở cuộc tư vấn này.'), findsOneWidget);
       expect(repo.reads, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('history (ended) session: patient tabs are grey and disabled, no "Tra dược thư"', (tester) async {
+      repo.value = f.detail(ConsultationStatus.completed);
+      await open(tester, _dest(ConsultationStatus.completed));
+      for (final to in ['p20', 'p21']) {
+        final tab = find.byKey(ValueKey('p19-shortcut-$to'));
+        expect(tester.widget<InkWell>(tab).onTap, isNull);
+        expect(
+          find.ancestor(of: tab, matching: find.byWidgetPredicate((w) => w is Material && w.color == pharm.T.n200)),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('Tra dược thư'), findsNothing);
+      expect(find.byKey(const ValueKey('p19-shortcut-p24')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   });
