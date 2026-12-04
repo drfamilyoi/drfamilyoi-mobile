@@ -18,6 +18,7 @@ import '../../pharmacist/data/backend.dart';
 import '../../prototype/design.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_names.dart';
+import '../../features/consultation/consultation_start_notice.dart';
 import '../../features/profile/profile_service.dart' show initials;
 
 const endFailed = 'Chưa kết thúc được phiên tư vấn. Vui lòng thử lại.';
@@ -131,6 +132,12 @@ class _ChatState extends State<PatientConsultationChatView>
         if (!_autoVoiceAttempts.add(session.id)) return;
         if (_autoVoiceAttempts.length > 64) _autoVoiceAttempts.remove(_autoVoiceAttempts.first);
         unawaited(_call(false, session.pharmacistName));
+      });
+    }
+    if (session != null && _visible && _foreground && shouldAnnounceStart(session, DateTime.now())) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false || !_current(owner)) return;
+        unawaited(announceConsultationStart(context, session, asPharmacist: false));
       });
     }
   }

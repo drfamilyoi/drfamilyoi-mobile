@@ -17,6 +17,7 @@ import '../../features/consultation/consultation_typing.dart';
 import '../../features/consultation/consultation_chat_widgets.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_names.dart';
+import '../../features/consultation/consultation_start_notice.dart';
 import '../../features/consultation/consultation_repository.dart';
 import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -132,6 +133,13 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         text: chat.draft,
         selection: TextSelection.collapsed(offset: chat.draft.length),
       );
+    }
+    final session = chat?.current?.session;
+    if (session != null && _visible && _foreground && shouldAnnounceStart(session, DateTime.now())) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent == false || _chat != chat) return;
+        unawaited(announceConsultationStart(context, session, asPharmacist: true));
+      });
     }
     if (mounted) setState(() {});
   }
