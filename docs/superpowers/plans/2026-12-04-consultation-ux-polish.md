@@ -4,21 +4,29 @@
 
 **Goal:** Fix the consultation feedback batch of 04/12/2026 — shared chat polish (typing line, ended-session panel, "Về trang chủ"), pharmacist screens (p15 request cards with age/gender, P34 history with filter + month timeline, P19 history tabs), the booking-slot bug, and the patient flow (card "Gọi ngay"/"Nhắn ngay", named waiting screen, start-of-session popup, chat header exit button, info sheet, request forms, S55 header).
 
-**Architecture:** Flutter only, plus two small additive migrations (176: booking window 8 days, 177: age/gender RPC for waiting requests). Shared pieces go in `lib/features/consultation/` (names helper, typing line, ended panel, start notice) and are used by the patient chat (`lib/screens/consultation/consultation_chat_view.dart`) and the pharmacist chat P19 (`lib/pharmacist/screens/consult_room.dart`). Everything else is a local edit of one screen.
+**Architecture:** Flutter only, plus two small additive migrations (177: booking window 8 days, 178: age/gender RPC for waiting requests). Shared pieces go in `lib/features/consultation/` (names helper, typing line, ended panel, start notice) and are used by the patient chat (`lib/screens/consultation/consultation_chat_view.dart`) and the pharmacist chat P19 (`lib/pharmacist/screens/consult_room.dart`). Everything else is a local edit of one screen.
 
 **Tech Stack:** Flutter 3 / Dart, `phosphoricons_flutter`, Supabase (Postgres functions), `flutter_test`.
 
-**Branch:** `feat/consultation-ux-polish` (already created from `mobile/dev` at `fa6b09a`). Commit messages in English, author KhoaDVA, **no `Co-Authored-By` trailer** (user rule). Ask before `git push`.
+**Branch:** `feat/consultation-ux-polish` (rebased on `mobile/dev` `10ad8b6` on 04/12; migration 176 is DFOI-495, so this plan uses **177** and **178**). Commit messages in English, author KhoaDVA, **no `Co-Authored-By` trailer** (user rule). Ask before `git push`.
 
 ---
 
 ## Decisions already made (do not re-open)
 
 - **Booking lead time stays 1 hour** (user, 04/12). The 10:39 → "only 11:40" report is the 1-hour rule working: 10:40/11:00/11:20 start before 11:39.
-- **The real booking bug** (pharmacist saves a window, user sees nothing): `dfoi_consultation.booking_free_slots` only generates **7 calendar days** (today … today+6). A window on *today's* weekday that is already inside the 1-hour lead therefore has **no** bookable occurrence at all — next week's same weekday is day 7 and is cut. Reproduced on live 04/12 (Thu 08–12 window, now = Thu 03/12 11:30 → 0 slots) (function body below, no other filter; RLS/grants on `availability_periods` and `pharmacist_profiles.booking_slot_minutes` are fine). Fix: generate 8 days (today … today+7) in 176 and show 8 day cells in S55. Also tell the pharmacist about the 1-hour rule in P10.
-- **"Tra dược thư" is removed only in history** (session not ACTIVE). During a live session it stays.
-- **Patient chat header:** ACTIVE → red exit icon (ends session, key `consultation-end`), COMPLETED → info icon (key `consultation-info`) opening the redesigned "Thông tin phiên" sheet. The 3-dot `PopupMenuButton` (`consultation-menu`) is deleted.
-- **Start-of-session popup** shows once per session per app run, only when the session is ACTIVE, `acceptedAt` is within 3 minutes of the device clock, and the session is **not** `autoVoice` (an auto-call screen opens there instead).
+- **The real booking bug** (pharmacist saves a window, user sees nothing): `dfoi_consultation.booking_free_slots` only generates **7 calendar days** (today … today+6). A window on *today's* weekday that is already inside the 1-hour lead therefore has **no** bookable occurrence at all — next week's same weekday is day 7 and is cut. Reproduced on live 04/12 (Thu 08–12 window, now = Thu 03/12 11:30 → 0 slots) (function body below, no other filter; RLS/grants on `availability_periods` and `pharmacist_profiles.booking_slot_minutes` are fine). Fix: generate 8 days (today … today+7) in 177 and show 8 day cells in S55. Also tell the pharmacist about the 1-hour rule in P10.
+- **"Tra dược thư" is removed only in history** (session not ACTIVE). During a live session it stays. *(Confirmed by the user 04/12.)*
+- **Patient chat header:** the 3-dot `PopupMenuButton` (`consultation-menu`) is deleted outright. In its place, while the session is ACTIVE, sits the **"Kết thúc phiên" button** — the red exit icon P19 already uses (key `consultation-end`, tap → the existing end-confirmation dialog). Once the session has ended there is nothing to end, so the same corner shows an info icon (key `consultation-info`) opening the redesigned "Thông tin phiên" sheet. *(Confirmed by the user 04/12: "bỏ hẳn button 3 chấm, thay vào đó là button kết thúc phiên".)*
+- **Start-of-session popup** shows once per session per app run, on **both** sides, only when the session is ACTIVE, `acceptedAt` is within 3 minutes of the device clock, and the session is **not** `autoVoice` (an auto-call screen opens there instead). *(Confirmed by the user 04/12.)*
+- **P34 status filter:** three chips — Tất cả / Đang tư vấn / Đã kết thúc. *(Confirmed by the user 04/12.)*
+- **Age and gender on p15 request cards need migration 178** — why, in plain words (the user asked 04/12):
+  - The app on the pharmacist's phone can only show what the server sends it. Today a waiting request carries the patient's **name, avatar, topic, note** — no birth date, no gender.
+  - Birth date and gender live in `health_profiles`. A pharmacist is **not allowed** to read another person's health profile before accepting (database rules — and that is correct: otherwise any pharmacist could read any user's profile). Even after accepting, the full record only opens through the logged EMR endpoint.
+  - So the app cannot fetch age by itself. Migration 178 adds one small database function, `waiting_patient_briefs`, that answers exactly one question: *"for these waiting requests that I, a pharmacist, can already see — how old is each patient, and what gender?"* It returns only a number of years (e.g. `32`) and `MALE`/`FEMALE`/`OTHER`, **never the birth date**, only to pharmacists who are not suspended, and only for requests still waiting (open requests sent to everyone or to this pharmacist, and paid requests sent to this pharmacist).
+  - The query inside it was tried read-only on live 04/12 and returns the right values (one request came back `32`, `MALE`; patients without a profile come back empty).
+  - If 178 is not run yet, nothing breaks: the card shows the full name, topic and the rest as usual, just without the "32 tuổi, Nam" line. Running 178 later makes the line appear — no new app build needed.
+  - The SQL runs only when the user runs it in the SQL editor (Task 12 Step 1); the plan never writes to live.
 - **Name prefixes:** pharmacist names show as `DS. <name>`, patient names on pharmacist screens as `BN. <name>`, via one helper that never doubles a prefix.
 - **No "a · b · c" strings** in the touched UI: facts are label/value rows; sentences use commas.
 
@@ -41,9 +49,9 @@
 | `lib/pharmacist/screens/consultation_queue.dart` | Refresh icon, pass brief |
 | `lib/pharmacist/screens/plan_call_inbox.dart` | Pass brief |
 | `lib/pharmacist/screens/records_settings.dart` | P34 redesign |
-| `migrations/176_booking_window_eight_days.sql` | **Create** |
-| `migrations/177_waiting_patient_briefs.sql` | **Create** |
-| `CLAUDE.md` | Rows 176, 177; S55 "7 ngày" → "8 ngày" |
+| `migrations/177_booking_window_eight_days.sql` | **Create** |
+| `migrations/178_waiting_patient_briefs.sql` | **Create** |
+| `CLAUDE.md` | Rows 177, 178; S55 "7 ngày" → "8 ngày" |
 | tests | listed per task |
 
 Run commands from `D:\Claudecode-android\drfamilyoi-merge-pharmacist` in Git Bash. Single test: `flutter test test/<file>.dart --plain-name "<name>"`. Full: `flutter test`. Lint: `flutter analyze`.
@@ -1337,17 +1345,17 @@ Import the names helper.
 
 ---
 
-### Task 10: Migration 176 — booking window covers today + 7 (keeps the 1-hour lead) + P10 note
+### Task 10: Migration 177 — booking window covers today + 7 (keeps the 1-hour lead) + P10 note
 
 **Files:**
-- Create: `migrations/176_booking_window_eight_days.sql`
+- Create: `migrations/177_booking_window_eight_days.sql`
 - Modify: `lib/pharmacist/screens/profile.dart` (`_editor`, after the durations `Wrap`)
 - Modify: `CLAUDE.md`
 
 - [ ] **Step 1: Write the migration** (body copied from live 04/12/2026; the only change is `generate_series(0, 7)`):
 
 ```sql
--- 176 · Khung đặt lịch phủ hôm nay + 7 ngày (phản hồi 04/12/2026). Giữ luật bắt đầu cách hiện tại ≥ 1 giờ.
+-- 177 · Khung đặt lịch phủ hôm nay + 7 ngày (phản hồi 04/12/2026). Giữ luật bắt đầu cách hiện tại ≥ 1 giờ.
 -- Lỗi: hàm chỉ sinh 7 ngày lịch (hôm nay … +6). Dược sĩ lưu khung cho đúng thứ của hôm nay mà khung đó đã lọt
 -- vào 1 giờ tới → không còn khung nào cả tuần (thứ đó tuần sau là ngày thứ 8, bị cắt): "lưu xong người dùng không thấy".
 -- Thân hàm lấy từ live 04/12; chỉ đổi generate_series(0, 6) → (0, 7). create/checkout/slots đều đọc hàm này.
@@ -1397,12 +1405,12 @@ revoke execute on function dfoi_consultation.booking_free_slots(uuid, timestampt
 commit;
 
 -- Kiểm (chỉ đọc). Dược sĩ chỉ có khung thứ 5 08:00–12:00 (QA - Dược sĩ test 18-11), giả lập 11:30 thứ 5 03/12:
--- trước 176 ra 0 dòng (đã chạy trên live 04/12: 0); sau 176 ra 8 dòng, ngày 10/12 (thứ 5 tuần sau).
+-- trước 177 ra 0 dòng (đã chạy trên live 04/12: 0); sau 177 ra 8 dòng, ngày 10/12 (thứ 5 tuần sau).
 --   select count(*), min(starts_at at time zone 'Asia/Ho_Chi_Minh')
 --     from dfoi_consultation.booking_free_slots('b1968a62-673e-4d77-acf5-61af1bd0e992', '2026-12-03 11:30+07');
 ```
 
-- [ ] **Step 2: Before running it, the user decides.** Do **not** run SQL on live yourself. Show the user the "Kiểm" query result **before** (expect `0`) by running only that read-only `select` (it calls the current function), then ask them to run the file in the SQL editor (and save it as a team saved query named `176_booking_window_eight_days`). After they confirm, re-run the select → expect `8`.
+- [ ] **Step 2: Before running it, the user decides.** Do **not** run SQL on live yourself. Show the user the "Kiểm" query result **before** (expect `0`) by running only that read-only `select` (it calls the current function), then ask them to run the file in the SQL editor (and save it as a team saved query named `177_booking_window_eight_days`). After they confirm, re-run the select → expect `8`.
 
 - [ ] **Step 3: P10 note** — in `profile.dart` `_editor()`, directly after the durations `Wrap(...)` inside `gap(4, [ const SectionHead('Thời lượng mỗi lượt hẹn'), Wrap(...), ])`, add as the next list element:
 
@@ -1415,16 +1423,16 @@ commit;
 
 (`footnote` is in `lib/pharmacist/design.dart`, already imported.)
 
-- [ ] **Step 4: CLAUDE.md** — add after the `168` row:
+- [ ] **Step 4: CLAUDE.md** — add after the `176` row (the last row of the migration table on `dev`):
 
 ```
-| 176 | **Chưa chạy.** Không cần deploy BE; app cũ vẫn đúng (chỉ hiện 7 ô ngày). `176_booking_window_eight_days` (phản hồi 04/12): `booking_free_slots` sinh hôm nay + 7 ngày thay vì + 6 — khung đặt cho đúng thứ của hôm nay mà đã lọt vào mốc 1 giờ không còn biến mất cả tuần. Giữ luật bắt đầu cách hiện tại ≥ 1 giờ. S55 hiện 8 ô ngày. Kiểm: cuối file. Gỡ: chạy lại file với `generate_series(0, 6)` |
+| 177 | **Chưa chạy.** Không cần deploy BE; app cũ vẫn đúng (chỉ hiện 7 ô ngày). `177_booking_window_eight_days` (phản hồi 04/12): `booking_free_slots` sinh hôm nay + 7 ngày thay vì + 6 — khung đặt cho đúng thứ của hôm nay mà đã lọt vào mốc 1 giờ không còn biến mất cả tuần. Giữ luật bắt đầu cách hiện tại ≥ 1 giờ. S55 hiện 8 ô ngày. Kiểm: cuối file. Gỡ: chạy lại file với `generate_series(0, 6)` |
 ```
 
-and in the `GET /api/v1/bookings/slots…` endpoint row change `chọn khung trong 7 ngày tới` to `chọn khung trong 8 ngày tới (176)`.
+and in the `GET /api/v1/bookings/slots…` endpoint row change `chọn khung trong 7 ngày tới` to `chọn khung trong 8 ngày tới (177)`.
 
 - [ ] **Step 5: Run** `flutter test test/pharmacist_booking_boundary_test.dart` and `grep -rn "P10Availability" test -l | xargs flutter test` → PASS.
-- [ ] **Step 6: Commit** `git add migrations/176_booking_window_eight_days.sql && git commit -am "fix(booking): slots cover today + 7 days so a same-weekday window is never invisible (176)"`
+- [ ] **Step 6: Commit** `git add migrations/177_booking_window_eight_days.sql && git commit -am "fix(booking): slots cover today + 7 days so a same-weekday window is never invisible (177)"`
 
 ---
 
@@ -1471,10 +1479,10 @@ In `build`, replace the tab row children:
 
 ---
 
-### Task 12: Migration 177 + p15 request cards (full name, age, gender, refresh icon)
+### Task 12: Migration 178 + p15 request cards (full name, age, gender, refresh icon)
 
 **Files:**
-- Create: `migrations/177_waiting_patient_briefs.sql`
+- Create: `migrations/178_waiting_patient_briefs.sql`
 - Create: `lib/pharmacist/data/patient_brief.dart`
 - Modify: `lib/pharmacist/screens/request_summary.dart`
 - Modify: `lib/pharmacist/screens/consultation_queue.dart`
@@ -1485,7 +1493,7 @@ In `build`, replace the tab row children:
 - [ ] **Step 1: Migration** (query body verified read-only on live 04/12: returns age 32 / `MALE` for a request whose patient has a profile, nulls otherwise):
 
 ```sql
--- 177 · Tuổi và giới tính của người cần tư vấn trên thẻ yêu cầu chờ (p15, phản hồi 04/12/2026).
+-- 178 · Tuổi và giới tính của người cần tư vấn trên thẻ yêu cầu chờ (p15, phản hồi 04/12/2026).
 -- Chỉ dược sĩ (hồ sơ dược sĩ, không tạm ngưng) gọi được; chỉ yêu cầu đang chờ mà dược sĩ đó được thấy:
 -- yêu cầu dùng lượt / miễn phí OPEN gửi chung hoặc gửi đúng người gọi, và yêu cầu trả phí PENDING của người gọi.
 -- Không trả ngày sinh, chỉ số tuổi (giờ VN). Không cần deploy BE.
@@ -1533,7 +1541,7 @@ As in Task 10, the user runs it (and saves it as a team saved query). The app wo
 - [ ] **Step 2: Data class + read** — `lib/pharmacist/data/patient_brief.dart`:
 
 ```dart
-// 177 · Tuổi, giới tính của người cần tư vấn trên thẻ yêu cầu chờ. Lỗi / chưa chạy 177 / test: không hiện gì.
+// 178 · Tuổi, giới tính của người cần tư vấn trên thẻ yêu cầu chờ. Lỗi / chưa chạy 178 / test: không hiện gì.
 import 'backend.dart';
 
 class PatientBrief {
@@ -1608,7 +1616,7 @@ Add to `WaitingRequest`: field `final Future<PatientBrief?>? brief;` and constru
 Add a private widget:
 
 ```dart
-/// Tên đầy đủ + "32 tuổi, Nam" (177). Không biết tuổi/giới thì chỉ còn tên.
+/// Tên đầy đủ + "32 tuổi, Nam" (178). Không biết tuổi/giới thì chỉ còn tên.
 class _Who extends StatelessWidget {
   final WaitingRequest request;
   final double avatar;
@@ -1716,14 +1724,14 @@ with
                     ),
 ```
 
-- [ ] **Step 6: CLAUDE.md** — add after the 176 row:
+- [ ] **Step 6: CLAUDE.md** — add after the 177 row:
 
 ```
-| 177 | **Chưa chạy.** Không cần deploy BE; app thiếu 177 thì thẻ yêu cầu chỉ không có dòng tuổi/giới tính. `177_waiting_patient_briefs` (phản hồi 04/12): `waiting_patient_briefs(p_ids uuid[])` (security definer, `authenticated`) — tuổi (giờ VN) và giới tính của người cần tư vấn, chỉ cho dược sĩ không tạm ngưng, chỉ yêu cầu dùng lượt/miễn phí OPEN gửi chung hoặc gửi đúng người gọi và yêu cầu trả phí PENDING của người gọi. Không trả ngày sinh. p15 (`PatientBriefs`) gọi mỗi thẻ một lần. Gỡ: `drop function public.waiting_patient_briefs(uuid[]);` |
+| 178 | **Chưa chạy.** Không cần deploy BE; app thiếu 178 thì thẻ yêu cầu chỉ không có dòng tuổi/giới tính. `178_waiting_patient_briefs` (phản hồi 04/12): `waiting_patient_briefs(p_ids uuid[])` (security definer, `authenticated`) — tuổi (giờ VN) và giới tính của người cần tư vấn, chỉ cho dược sĩ không tạm ngưng, chỉ yêu cầu dùng lượt/miễn phí OPEN gửi chung hoặc gửi đúng người gọi và yêu cầu trả phí PENDING của người gọi. Không trả ngày sinh. p15 (`PatientBriefs`) gọi mỗi thẻ một lần. Gỡ: `drop function public.waiting_patient_briefs(uuid[]);` |
 ```
 
 - [ ] **Step 7: Run** `flutter test test/waiting_request_timer_test.dart test/consultation_queue_test.dart test/consultation_queue_live_test.dart test/pharmacist_plan_call_tabs_test.dart test/dfoi_445_free_consultation_test.dart` → PASS. `grep -rn "find.text('Làm mới')" test` — `p59_orders_test` is a different screen; `dfoi_297_test:790` expects it absent (still true). Any test that looked for `'Người cần tư vấn'` on the **card** now finds the `BN. …` name instead — update to `find.text('BN. <fixture name>')`.
-- [ ] **Step 8: Commit** `git add migrations/177_waiting_patient_briefs.sql lib/pharmacist/data/patient_brief.dart && git commit -am "feat(p15): request cards show full name, age and gender (177), refresh as an icon"`
+- [ ] **Step 8: Commit** `git add migrations/178_waiting_patient_briefs.sql lib/pharmacist/data/patient_brief.dart && git commit -am "feat(p15): request cards show full name, age and gender (178), refresh as an icon"`
 
 ---
 
@@ -1996,11 +2004,11 @@ Check before running: `grep -n "const Pill(\|Pill.neutral" lib/pharmacist/design
 - [ ] **Step 2:** `flutter test` → all green. Fix any remaining hit of: `'consultation-menu'`, `'Tư vấn ngay'` on cards, `' · '` strings in the touched widgets, `'Đang tìm dược sĩ rảnh'` for **named** requests, `'Chỉ đọc'`, `'Phiên đã kết thúc. Chỉ xem lại'`. Do not weaken unrelated assertions.
 - [ ] **Step 3:** `grep -rn "consultation-menu\|_completionText\|Chỉ xem lại" lib` → no hits.
 - [ ] **Step 4:** Commit any fixes: `git commit -am "test: align consultation tests with the 04/12 UX changes"`.
-- [ ] **Step 5:** Tell the user: migrations **176** and **177** must be run by them in the SQL editor and saved as team saved queries (`176_booking_window_eight_days`, `177_waiting_patient_briefs`); ask before `git push` / PR.
+- [ ] **Step 5:** Tell the user: migrations **177** and **178** must be run by them in the SQL editor and saved as team saved queries (`177_booking_window_eight_days`, `178_waiting_patient_briefs`); ask before `git push` / PR.
 
 ---
 
-## Manual QA checklist (on a phone, after 176 + 177 run)
+## Manual QA checklist (on a phone, after 177 + 178 run)
 
 1. Pharmacist at 10:39 sets Thu 10:40–12:00, 20 min → user on S55 sees today 11:40 **and next Thursday** 10:40/11:00/11:20/11:40. Set a window entirely inside the next hour → today shows nothing, next week's same day shows all slots. P10 shows the 1-hour note.
 2. User taps **Gọi ngay** on DS. A → form → waiting screen "Đang gọi DS. A"; **Nhắn ngay** → "Đang chờ DS. A nhận tin nhắn". "Tư vấn ngay" (quick match at the top of S31) still says "Đang tìm dược sĩ rảnh".
