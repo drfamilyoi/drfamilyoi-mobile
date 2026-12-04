@@ -266,7 +266,7 @@ class _S55State extends State<S55BookingForm>
     setState(() {
       _error = invalid;
       _failure = null;
-      _showFileBlocker = !_free && _uploads.blocker != null;
+      _showFileBlocker = _uploads.blocker != null;
     });
     if (invalid != null || _showFileBlocker) return;
     if (_free) {
@@ -277,13 +277,15 @@ class _S55State extends State<S55BookingForm>
           await repo.createQuoted(
             _target!.id, _slot!.startsAt, topic, note.isEmpty ? null : note,
             priceVersion: _fee?.priceVersion,
+            attachmentIds: _uploads.ids,
           );
         } else {
           await repo.create(
-          _target!.id,
-          _slot!.startsAt,
-          topic,
-          note.isEmpty ? null : note,
+            _target!.id,
+            _slot!.startsAt,
+            topic,
+            note.isEmpty ? null : note,
+            attachmentIds: _uploads.ids,
           );
         }
         if (!mounted || !ownsTicket(ticket)) return;
@@ -467,21 +469,12 @@ class _S55State extends State<S55BookingForm>
                   controller: _note,
                 ),
                 const SizedBox(height: 6),
-                if (_quotaSettled && !_free)
+                // DFOI-495: lịch trả phí, bằng lượt và 0₫ đều gửi kèm tệp.
+                if (_quotaSettled)
                   NoteAttachmentPicker(
                     uploads: _uploads,
                     enabled: !_sending,
                     showBlocker: _showFileBlocker,
-                  )
-                else if (_quotaSettled)
-                  ListenableBuilder(
-                    listenable: _uploads,
-                    builder: (_, _) => _uploads.items.isEmpty
-                        ? const SizedBox.shrink()
-                        : Text(
-                            'Đặt lịch bằng lượt không gửi kèm tệp; tệp đã chọn sẽ không được gửi.',
-                            style: serif(12.5, color: T.n700),
-                          ),
                   ),
                 const SizedBox(height: 20),
                 if (_error != null) ...[
