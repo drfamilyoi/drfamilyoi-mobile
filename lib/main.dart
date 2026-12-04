@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:internet_connection_checker/internet_connection_checker.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -39,6 +40,8 @@ Future<void> main() async {
   const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
   WidgetsFlutterBinding.ensureInitialized();
+  // App chỉ dọc. Manifest khoá Android từ lúc mở; dòng này cho iOS và mọi nền khác.
+  await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
   if (_sentryDsn.isNotEmpty) {
     await SentryFlutter.init((options) {
       options
