@@ -1689,8 +1689,8 @@ class _HubState extends State<S31ConsultationDirectory>
     );
   }
 
-  /// Một nút chính "Tư vấn ngay" khi dược sĩ đang trực. "Đặt lịch" là nút viền phụ
-  /// (nút chính khi dược sĩ ngoài ca). Gọi điện mở từ đầu cuộc trò chuyện.
+  /// Dược sĩ đang trực: "Gọi ngay" (yêu cầu gọi) và "Nhắn ngay" (yêu cầu nhắn tin), rồi "Đặt lịch" viền.
+  /// Ngoài ca chỉ còn "Đặt lịch" (nút chính). Phản hồi 04/12: tách "Tư vấn ngay" làm hai.
   Widget _pharmacistActions(ConsultationPharmacist p, {bool horizontal = false}) {
     final disabled = controller.submitting || controller.uncertainCreate || _opening;
     final cooldown = consultationRequestCooldown.remaining(currentAccountId, p.id);
@@ -1703,85 +1703,62 @@ class _HubState extends State<S31ConsultationDirectory>
       0 => 'Miễn phí',
       final int fee => '${vnd(fee)} / phiên',
     };
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
 
-    // Dạng danh sách: hai nút cùng hàng, trừ khi cỡ chữ lớn (lúc đó xếp dọc như thẻ lưới).
-    final row = horizontal && MediaQuery.textScalerOf(context).scale(14) <= 14 * 1.3;
-    if (row) {
-      final consult = p.onDuty
-          ? FilledButton(
-              key: ValueKey('message-${p.id}'),
-              style: FilledButton.styleFrom(minimumSize: minimumSize, padding: buttonPadding),
-              onPressed: instant ? () => _cardConsult(p, autoVoice: false) : null,
-              child: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Tư vấn ngay', textAlign: TextAlign.center),
-            )
-          : null;
-      final book = OutlinedButton(
-        key: ValueKey('book-${p.id}'),
-        style: OutlinedButton.styleFrom(
-          minimumSize: minimumSize,
-          padding: buttonPadding,
-          foregroundColor: p.onDuty ? T.n800 : T.green,
-          side: BorderSide(color: p.onDuty ? T.n300 : T.green),
-        ),
-        onPressed: disabled ? null : () => _book(p),
-        child: const Text('Đặt lịch'),
+    Widget now({required bool voice}) {
+      final label = Text(
+        seconds > 0 ? 'Chờ ${seconds}s' : voice ? 'Gọi ngay' : 'Nhắn ngay',
+        textAlign: TextAlign.center,
       );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (p.onDuty) ...[
-            Text(feeText, key: ValueKey('fee-${p.id}'), style: serif(13, weight: FontWeight.w600)),
-            const SizedBox(height: 8),
-          ],
-          Row(
-            children: [
-              if (consult != null) ...[
-                Expanded(flex: 3, child: consult),
-                const SizedBox(width: 8),
-              ],
-              Expanded(flex: 2, child: book),
-            ],
-          ),
-          if (p.onDuty && !_hasCalls && cooldown > 0) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${consultationRequestCooldown.notice(currentAccountId, p.id)} Bạn có thể gửi lại trong chốc lát.',
-              style: serif(13, color: T.n700),
-            ),
-          ],
-        ],
-      );
+      final onPressed = instant ? () => _cardConsult(p, autoVoice: voice) : null;
+      final style = FilledButton.styleFrom(minimumSize: minimumSize, padding: buttonPadding);
+      final key = ValueKey('${voice ? 'call' : 'message'}-${p.id}');
+      final icon = Icon(voice ? PhosphorIconsRegular.phoneCall : PhosphorIconsRegular.chatCircleText, size: 18);
+      // Thẻ lưới hẹp: chỉ chữ. Danh sách: kèm icon.
+      if (!horizontal || large) {
+        return voice
+            ? FilledButton(key: key, style: style, onPressed: onPressed, child: label)
+            : FilledButton.tonal(key: key, style: style, onPressed: onPressed, child: label);
+      }
+      return voice
+          ? FilledButton.icon(key: key, style: style, onPressed: onPressed, icon: icon, label: label)
+          : FilledButton.tonalIcon(key: key, style: style, onPressed: onPressed, icon: icon, label: label);
     }
+
+    final book = OutlinedButton(
+      key: ValueKey('book-${p.id}'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: minimumSize,
+        padding: buttonPadding,
+        foregroundColor: p.onDuty ? T.n800 : T.green,
+        side: BorderSide(color: p.onDuty ? T.n300 : T.green),
+      ),
+      onPressed: disabled ? null : () => _book(p),
+      child: const Text('Đặt lịch'),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (p.onDuty) ...[
-          Text(feeText, key: ValueKey('fee-${p.id}'), textAlign: TextAlign.center,
+          Text(feeText, key: ValueKey('fee-${p.id}'),
+              textAlign: horizontal ? TextAlign.start : TextAlign.center,
               style: serif(13, weight: FontWeight.w600)),
           const SizedBox(height: 8),
-          FilledButton(
-            key: ValueKey('message-${p.id}'),
-            style: FilledButton.styleFrom(
-              minimumSize: minimumSize,
-              padding: buttonPadding,
-            ),
-            onPressed: instant ? () => _cardConsult(p, autoVoice: false) : null,
-            child: Text(seconds > 0 ? 'Chờ ${seconds}s' : 'Tư vấn ngay', textAlign: TextAlign.center),
-          ),
+          if (horizontal && !large)
+            Row(children: [
+              Expanded(child: now(voice: true)),
+              const SizedBox(width: 8),
+              Expanded(child: now(voice: false)),
+            ])
+          else ...[
+            now(voice: true),
+            const SizedBox(height: 8),
+            now(voice: false),
+          ],
           const SizedBox(height: 8),
         ],
-        OutlinedButton(
-          key: ValueKey('book-${p.id}'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: minimumSize,
-            padding: buttonPadding,
-            foregroundColor: p.onDuty ? T.n800 : T.green,
-            side: BorderSide(color: p.onDuty ? T.n300 : T.green),
-          ),
-          onPressed: disabled ? null : () => _book(p),
-          child: const Text('Đặt lịch'),
-        ),
+        book,
         if (p.onDuty && !_hasCalls && cooldown > 0) ...[
           const SizedBox(height: 6),
           Text(

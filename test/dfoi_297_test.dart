@@ -994,9 +994,10 @@ void main() {
           scrollable: _verticalScrollable.first,
         );
         await tester.pumpAndSettle();
-        // Một nút chính "Tư vấn ngay"; "Đặt lịch" là nút phụ. Gọi điện nằm trong trò chuyện.
+        // Phản hồi 04/12: tách "Tư vấn ngay" thành "Gọi ngay" và "Nhắn ngay"; "Đặt lịch" là nút phụ.
         for (final (action, label) in [
-          ('message', 'Tư vấn ngay'),
+          ('call', 'Gọi ngay'),
+          ('message', 'Nhắn ngay'),
           ('book', 'Đặt lịch'),
         ]) {
           expect(
@@ -1007,7 +1008,6 @@ void main() {
             findsOneWidget,
           );
         }
-        expect(find.byKey(const ValueKey('call-${f.pharmacist}')), findsNothing);
         await shot('directory-360x640-$scale');
         final held = coverage.held = Completer<ConsultationCoverage>();
         await tester.tap(find.byKey(const ValueKey('message-${f.pharmacist}')));
@@ -1115,6 +1115,26 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('on-duty card offers "Gọi ngay" and "Nhắn ngay", no "Tư vấn ngay"', (tester) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = HubRepository();
+    final coverage = HubEligibility();
+    await start(tester, repo, coverage: coverage);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('message-${f.pharmacist}')), 130,
+      scrollable: find.byType(Scrollable).last, maxScrolls: 35);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-${f.pharmacist}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('message-${f.pharmacist}')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('call-${f.pharmacist}')), matching: find.text('Gọi ngay')),
+        findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('message-${f.pharmacist}')), matching: find.text('Nhắn ngay')),
+        findsOneWidget);
+    await stop(tester);
+  });
 }
 
 class _DetailFails extends HubRepository {
