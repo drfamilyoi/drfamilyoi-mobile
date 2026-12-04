@@ -269,10 +269,7 @@ void main() {
     expect(find.text('DS Hoàng Mai'), findsOneWidget); // already prefixed: kept as is
     final avatar = tester.widget<Avatar>(find.byType(Avatar).first);
     expect(avatar.size, 72);
-    expect(
-      find.descendant(of: find.byType(ShellCard).first, matching: find.textContaining(' · ')),
-      findsNothing,
-    );
+    expect(find.textContaining(' · '), findsNothing);
     // 15/10 không có khung: mờ và không bấm được.
     final dim = tester.widget<Opacity>(
         find.descendant(of: find.byKey(const ValueKey('day-2026-10-15')), matching: find.byType(Opacity)));

@@ -841,12 +841,7 @@ void main() {
       expect(find.byKey(const ValueKey('plan-request-sheet')), findsOneWidget);
       expect(find.byKey(const ValueKey('plan-sheet-quota')), findsOneWidget);
       final sheet = find.byKey(const ValueKey('plan-request-sheet'));
-      final person = find.ancestor(of: find.byKey(const ValueKey('plan-sheet-quota')), matching: find.byType(Row));
-      expect(find.descendant(of: person, matching: find.textContaining(' · ')), findsNothing);
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('plan-sheet-submit')), matching: find.textContaining(' · ')),
-        findsNothing,
-      );
+      expect(find.descendant(of: sheet, matching: find.textContaining(' · ')), findsNothing);
       final topic = find.byKey(const ValueKey('consultation-topic'));
       expect(t.widget<TextField>(topic).decoration?.labelText, isNull);
       expect(find.descendant(of: sheet, matching: find.text('Chủ đề tư vấn')), findsOneWidget);
