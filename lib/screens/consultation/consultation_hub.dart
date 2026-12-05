@@ -365,7 +365,13 @@ class _HubState extends State<S31ConsultationDirectory>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _createController();
     WidgetsBinding.instance.addObserver(this);
+    bookingPushes.addListener(_bookingPushed);
     _readLayout();
+  }
+
+  // Ẩn thì thôi: lần hiện lại đã đọc lịch hẹn.
+  void _bookingPushed() {
+    if (_visible) _readBookings();
   }
 
   @override
@@ -1081,6 +1087,7 @@ class _HubState extends State<S31ConsultationDirectory>
     _elapsed.stop();
     consultationRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
+    bookingPushes.removeListener(_bookingPushed);
     controller.removeListener(_changed);
     controller.dispose();
     super.dispose();
