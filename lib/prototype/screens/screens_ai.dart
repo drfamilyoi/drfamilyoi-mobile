@@ -993,7 +993,6 @@ class S30 extends StatelessWidget {
     final m = arg is Map ? arg : const {};
     final s = m['schedule'] is Map<String, dynamic> ? m['schedule'] as Map<String, dynamic> : null;
     final said = m['said'] is String ? m['said'] as String : '';
-    final trace = m['trace'] is List ? [for (final t in m['trace'] as List) '$t'] : const <String>[];
     final op = s?['op'];
     final times = s?['alarm_times'] is List ? [for (final t in s!['alarm_times'] as List) '$t'] : const <String>[];
     final detail = [
@@ -1095,13 +1094,6 @@ class S30 extends StatelessWidget {
                     ),
                   ]),
                 ),
-                if (trace.isNotEmpty) ...[
-                  const SectionLabel('Nhật ký trợ lý'),
-                  for (final log in trace)
-                    Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(log, style: serif(13, color: T.n700, height: 1.5))),
-                ],
                 const SizedBox(height: 20),
                 if (op == 'delete')
                   PrimaryButton('Xoá lịch này', color: T.red, onTap: () => _delete(context, s))

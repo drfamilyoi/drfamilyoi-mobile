@@ -53,7 +53,7 @@ void main() {
     expect(noDays.containsKey('long_term'), isFalse);
   });
 
-  testWidgets('S28: thẻ UC-41 thật → S30 hiện lịch, câu đã nói, nhật ký → mở S19 điền sẵn', (tester) async {
+  testWidgets('S28: thẻ UC-41 thật → S30 hiện lịch, câu đã nói → mở S19 điền sẵn', (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     Object? s19Args0;
     final chat = AiChatController(
@@ -89,7 +89,7 @@ void main() {
     expect(find.text('Buổi Sáng'), findsOneWidget); // mỗi giờ nhắc một thẻ cữ
     expect(find.text('08:00'), findsOneWidget);
     expect(find.text('20:00'), findsOneWidget);
-    expect(find.text('schedule create Metformin 08:00, 20:00'), findsOneWidget);
+    expect(find.text('schedule create Metformin 08:00, 20:00'), findsNothing); // nhật ký gỡ lỗi không hiện cho người dùng
 
     await tester.ensureVisible(find.text('Mở form để lưu'));
     await tester.tap(find.text('Mở form để lưu'));
