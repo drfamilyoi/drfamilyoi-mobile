@@ -637,6 +637,7 @@ Future<void> initNotificationChannel() async {
       if (isBookingPush(message.data['type']) || ConsultationPush.isConsultation(message.data) || message.data['type'] == consultEndedPush) {
         consultationAttention.refresh();
       }
+      if (isBookingPush(message.data['type'])) bookingPushes.value++;
       // App đang mở: cuộc gọi đến mở thẳng màn nghe máy, không thêm thông báo; CALL_ENDED đóng nó.
       if (message.data['type'] == incomingCallPush) {
         // Máy này đang đăng nhập tài khoản khác (vừa đổi tài khoản, DFOI-324): không phải cuộc gọi của mình.

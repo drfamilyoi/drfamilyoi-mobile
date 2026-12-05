@@ -63,6 +63,9 @@ final consultationWorkspaceApi = ConsultationApi(
 );
 final consultationRouter = ConsultationRouter(consultationRepository);
 final consultationRouteObserver = RouteObserver<ModalRoute<dynamic>>();
+
+/// Tăng mỗi push lịch hẹn lúc app đang mở: S31 đọc lại "Lịch hẹn sắp tới" ngay (lịch vừa được xác nhận).
+final bookingPushes = ValueNotifier<int>(0);
 final _reconnections = StreamController<void>.broadcast();
 Stream<void> get consultationReconnections => _reconnections.stream;
 

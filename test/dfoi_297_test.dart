@@ -512,6 +512,25 @@ void main() {
     },
   );
   testWidgets(
+    'booking push while the hub is open re-reads upcoming bookings at once',
+    (tester) async {
+      final bookings = HubBookings();
+      await start(tester, HubRepository(), bookings: bookings);
+      expect(find.text('Chưa có lịch hẹn đã xác nhận trong 7 ngày tới.'), findsOneWidget);
+      // Dược sĩ vừa xác nhận lịch: push BOOKING_CONFIRMED tới, không chờ nhịp 60 giây.
+      bookings.value = BookingList([
+        previous.appointment(id: 'new', start: f.now.add(const Duration(hours: 1)), name: 'DS Mới'),
+      ], f.now);
+      final before = bookings.reads;
+      bookingPushes.value++;
+      await tester.pump();
+      await tester.pump();
+      expect(bookings.reads, before + 1);
+      expect(find.textContaining('DS Mới'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+  testWidgets(
     'hub retains an ongoing booking until its end, matching the appointment list',
     (tester) async {
       var elapsed = Duration.zero;
