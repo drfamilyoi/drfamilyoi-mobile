@@ -3,7 +3,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_draft.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart' show DuplicateMedication;
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/ocr_service.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show scaffoldMessengerKey;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show T, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_safety.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +35,10 @@ Widget _app(Object? s19Result, List<Object?> opened) => MaterialApp(
         );
       },
     );
+
+Color? _pillColor(WidgetTester tester, String label) => tester
+    .widget<Material>(find.ancestor(of: find.text(label), matching: find.byType(Material)).first)
+    .color;
 
 void main() {
   testWidgets('chạm một thuốc mở S19 điền sẵn, thêm mới (không có id), lọc dữ liệu lạ', (tester) async {
@@ -254,6 +258,7 @@ void main() {
       await _batch(tester, four);
       expect(find.text('Đã chọn 0/4'), findsOneWidget);
       expect(find.text('Xác nhận & lưu (0)'), findsOneWidget);
+      expect(_pillColor(tester, 'Xác nhận & lưu (0)'), T.n200); // chưa chọn thuốc: nút xám, không bấm được
       expect(_box(tester, 'Augmentin').value, isFalse);
       expect(_box(tester, 'Xyzamol').value, isFalse);
       expect(_box(tester, 'Vitamin C').value, isFalse);
@@ -348,6 +353,7 @@ void main() {
       await tester.tap(find.widgetWithText(TextButton, 'Xong'));
       await tester.pumpAndSettle();
       expect(find.text('Đã chọn 3/4'), findsOneWidget);
+      expect(_pillColor(tester, 'Xác nhận & lưu (3)'), isNot(T.n200));
       expect(find.textContaining('10 ngày'), findsOneWidget);
     });
 
