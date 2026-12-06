@@ -548,7 +548,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
       return PrescriptionOcrProgress(
         file: File(photo.path),
         description:
-            'Bạn sẽ xem lại tên thuốc và liều trước khi gửi cho dược sĩ.',
+            'Bạn sẽ đối chiếu tên thuốc và liều với toa trước khi gửi cho dược sĩ.',
         onClose: () => Navigator.of(context).maybePop(),
         footer: Column(
           mainAxisSize: MainAxisSize.min,
@@ -659,7 +659,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
               ),
               const SizedBox(height: 6),
               Text(
-                _message ?? 'Chạm vào dòng thuốc nếu cần chỉnh thông tin.',
+                _message ?? 'Đối chiếu từng thuốc với toa giấy. Liều phải ghi đúng như bác sĩ kê; gửi rồi thì không sửa được nữa.',
                 style: serif(14, color: T.n700),
               ),
               const SizedBox(height: 12),
@@ -784,13 +784,16 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                if (uncertain) ...[
-                  Text(
-                    'Máy đọc chưa chắc chắn. Đối chiếu từng ô với ảnh toa.',
-                    style: serif(13, color: T.amber),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                Text('Liều theo toa', style: serif(14, weight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(
+                  uncertain
+                      ? 'Máy đọc chưa chắc chắn. Đối chiếu từng ô với ảnh toa.'
+                      : 'Ghi đúng như trên toa. Chỉ sửa chỗ máy đọc sai, không tự đổi liều.',
+                  key: ValueKey('rx-draft-confirm-$index'),
+                  style: serif(13, color: uncertain ? T.amber : T.n700),
+                ),
+                const SizedBox(height: 8),
                 RxFieldsEditor(
                   rx: line.rx,
                   keyPrefix: 'rx-draft-$index',
