@@ -296,5 +296,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, isEmpty);
     });
+
+    testWidgets('187: S13 shows the member photo inside the adherence ring', (tester) async {
+      await pumpS13(tester, owners: const []);
+      final avatar = tester.widget<Avatar>(find.byKey(const ValueKey('s13-member-avatar')));
+      expect(avatar.url, _memberAvatar);
+    });
   });
 }
