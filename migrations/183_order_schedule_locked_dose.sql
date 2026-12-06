@@ -73,6 +73,7 @@ declare
   v_offset  integer;
   v_stock   numeric;
   v_plan    uuid;
+  v_old     public.medication_plans%rowtype;
   v_n       integer := 0;
   v_s       integer := 0;
 begin
@@ -113,20 +114,30 @@ begin
                     then (r.rx ->> 'dose')::numeric * r.times * coalesce((r.rx ->> 'days')::int, 30)
                     else r.quantity end;
 
-    -- Mua lại thuốc đang dùng: nạp thêm, không tạo dòng trùng (164 sẽ từ chối).
-    select m.id into v_plan from public.medication_plans m
+    -- Mua lại thuốc đang dùng (164 không cho hai thuốc cùng tên đang dùng):
+    --   dòng không có liều → chỉ nạp thêm vào thuốc cũ;
+    --   có liều → liều theo toa mới: ngưng thuốc cũ (INACTIVE như nút ngưng của app — giữ lịch sử uống,
+    --   không xoá giờ cũ vì log bị xoá theo), tạo thuốc mới bên dưới với tồn còn lại + số vừa mua,
+    --   giữ lựa chọn chuông của người dùng.
+    v_old := null;
+    select * into v_old from public.medication_plans m
      where m.patient_id = v_patient and m.status = 'ACTIVE' and m.end_date >= v_today
        and private.medication_name_key(m.custom_medicine_name) = private.medication_name_key(r.drug_name)
      order by m.created_at limit 1;
-    if v_plan is not null then
-      update public.medication_plans set stock_quantity = coalesce(stock_quantity, 0) + v_stock where id = v_plan;
+    if v_old.id is not null and not coalesce(r.rx ? 'dose', false) then
+      update public.medication_plans set stock_quantity = coalesce(stock_quantity, 0) + v_stock where id = v_old.id;
       v_n := v_n + 1;
-      if exists (select 1 from public.medication_schedules s where s.plan_id = v_plan) then v_s := v_s + 1; end if;
+      if exists (select 1 from public.medication_schedules s where s.plan_id = v_old.id) then v_s := v_s + 1; end if;
       continue;
+    end if;
+    if v_old.id is not null then
+      update public.medication_plans set status = 'INACTIVE' where id = v_old.id;
+      v_stock := v_stock + greatest(coalesce(v_old.stock_quantity, 0), 0);
     end if;
 
     insert into public.medication_plans (patient_id, commercial_drug_id, custom_medicine_name, dosage, instructions,
-                                         stock_quantity, start_date, end_date, status, schedule_mode, meal_offset_minutes)
+                                         stock_quantity, start_date, end_date, status, schedule_mode, meal_offset_minutes,
+                                         alarm_enabled, remind_before)
     values (v_patient, r.commercial_drug_id, r.drug_name,
       case when r.rx ? 'dose' then left(concat_ws(' ', r.rx ->> 'dose', r.rx ->> 'doseUnit'), 100) else '1' end,
       case when v_timing is not null then 'Bữa ăn: ' || v_timing
@@ -139,7 +150,8 @@ begin
       case when r.rx ? 'days' then v_today + (r.rx ->> 'days')::int - 1 else date '9999-12-31' end,
       'ACTIVE',
       case when v_timing is null then 'CUSTOM' else 'MEAL' end,
-      case when v_timing is not null then v_offset end)
+      case when v_timing is not null then v_offset end,
+      coalesce(v_old.alarm_enabled, true), coalesce(v_old.remind_before, false))
     returning id into v_plan;
     v_n := v_n + 1;
 
