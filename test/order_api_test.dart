@@ -56,7 +56,7 @@ void main() {
     final api = HttpOrderApi(
       client: MockClient((r) async {
         sent = r;
-        return http.Response(jsonEncode({...orderJson('DELIVERED'), 'addedPlans': 1}), 200,
+        return http.Response(jsonEncode({...orderJson('DELIVERED'), 'addedPlans': 2, 'scheduledPlans': 1}), 200,
             headers: {'content-type': 'application/json; charset=utf-8'});
       }),
       baseUrl: Uri.parse('https://be.test'),
@@ -66,6 +66,8 @@ void main() {
     expect(sent.url.path, '/api/v1/orders/o1/received');
     expect(sent.headers['Authorization'], 'Bearer tok');
     expect(o.status, OrderStatus.delivered);
+    expect(o.addedPlans, 2);
+    expect(o.scheduledPlans, 1);
   });
 
   test('DFOI-472: list sends role, status, limit and the cursor; reads next', () async {
