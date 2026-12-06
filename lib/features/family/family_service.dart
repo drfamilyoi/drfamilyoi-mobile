@@ -577,10 +577,13 @@ Future<void> disbandFamilyGroup(String groupId) async {
   _membershipChanged();
 }
 
-/// Người được mua hộ: chỉ thành viên nhóm mình làm chủ (order_create / prescription_purchase_submit kiểm
-/// family_relationships.caregiver_id).
+/// Người được mua hộ: thành viên nhóm mình làm chủ, chưa bị tạm khoá, chủ nhóm được sửa thuốc của họ — cùng luật
+/// order_create / prescription_purchase_submit (187), vì thuốc nhận được vào lịch uống của họ.
 Future<List<({String id, String name})>> hostMembers() async {
   final group = await loadFamilyContext();
   if (group == null || !group.isHost) return const [];
-  return [for (final m in await loadMyFamily()) (id: m.$2.id, name: m.$2.fullName)];
+  return [
+    for (final (rel, user) in await loadMyFamily())
+      if (rel.canEdit == true && memberLocked[rel] != true) (id: user.id, name: user.fullName),
+  ];
 }

@@ -1,14 +1,18 @@
 -- 187 · Toa mua hộ người thân + huỷ toa (Khoa 06/12/2026). Chạy sau 186.
 --
 -- 1. Mua hộ theo toa: chủ nhóm chọn "Toa của ai?" ở màn Gửi toa → prescription_purchase_requests.for_member_id.
---    Chỉ thành viên nhóm mình làm chủ (family_relationships.caregiver_id), như order_create.
+--    Chỉ thành viên nhóm mình làm chủ, còn hiệu lực (member_active) và chủ nhóm được sửa thuốc của họ (can_edit) —
+--    cùng luật với can_edit_patient, vì "Đã nhận hàng" ghi thuốc vào lịch của họ. order_create (cả đơn giỏ mua hộ)
+--    dùng chung luật này.
 --    - Đơn tạo từ toa luôn mua hộ đúng người của toa (order_create bỏ qua forMemberId app gửi), nên order_received
 --      (186, coalesce(for_member_id, user_id)) đưa thuốc + liều vào lịch của người được mua hộ.
---    - consult_emr: chat của toa / của đơn mua hộ → hồ sơ của người được mua hộ (cả emr_access_logs).
+--    - consult_emr: chat của toa / của đơn mua hộ → hồ sơ của người được mua hộ (cả emr_access_logs), chỉ khi
+--      người đó còn trong nhóm của người gửi lúc mở hồ sơ (rời nhóm thì `forbidden: member left the family group`).
 --    - prescription_purchase_rows trả forMemberId + forMemberName cho chủ toa và dược sĩ đang giữ toa.
 -- 2. Huỷ toa: prescription_purchase_cancel(p_id) — chủ toa, mọi trạng thái trừ khi toa đã có đơn chưa huỷ.
 --    Toa đang xem thì chat tự đóng (trigger prescription_purchase_close_chat sẵn có). Mọi hàm khác liệt kê trạng
---    thái cụ thể nên tự bỏ qua CANCELLED.
+--    thái cụ thể nên tự bỏ qua CANCELLED. Huỷ xong dược sĩ không còn đọc ảnh toa (prescription_purchase_can_read)
+--    hay nội dung toa (prescription_purchase_rows chỉ trả id/trạng thái); người gửi vẫn xem lại được.
 -- prescription_purchase_submit: bỏ bản 2 tham số, thêm p_for_member default null (app cũ gọi 2 tham số vẫn chạy).
 -- Thân rows / order_create / consult_emr chép từ live 06/12, đổi ở chỗ "-- 187". Không cần deploy BE.
 -- Kiểm: scripts/payments/test187.sql
@@ -37,7 +41,8 @@ begin
   -- 187: toa của mình = null; người khác phải là thành viên nhóm mình làm chủ.
   if p_for_member = v_patient then p_for_member := null; end if;
   if p_for_member is not null and not exists (select 1 from public.family_relationships f
-                                               where f.caregiver_id = v_patient and f.patient_id = p_for_member) then
+                                               where f.caregiver_id = v_patient and f.patient_id = p_for_member
+                                                 and f.can_edit is true and private.member_active(f.caregiver_id, f.patient_id)) then
     raise exception 'forbidden: not your family member';
   end if;
   if exists (select 1 from private.prescription_purchase_requests where id = p_id and patient_id = v_patient) then
@@ -95,6 +100,10 @@ begin
   update private.prescription_purchase_requests
      set status = 'CANCELLED', cancelled_at = now()
    where id = p_id;
+  -- Thu lời mời đã phát cho các dược sĩ: push chưa gửi và thông báo "Có toa thuốc cần tư vấn".
+  delete from private.prescription_purchase_push_queue where prescription_id = p_id;
+  delete from public.notifications
+   where type = 'PRESCRIPTION_PURCHASE_NEW' and data ->> 'prescriptionId' = p_id::text;
 end;
 $$;
 revoke all on function public.prescription_purchase_cancel(uuid) from public, anon;
@@ -111,7 +120,8 @@ begin
     select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'status', r.status, 'createdAt', r.created_at) ||
       case when p_queue then jsonb_build_object('patientName', r.patient_name,
         'drugCount', jsonb_array_length(r.drugs)) else '{}'::jsonb end ||
-      case when r.patient_id = v_user or r.pharmacist_id = v_user then
+      -- 187: toa đã huỷ không còn mở cho dược sĩ.
+      case when r.patient_id = v_user or (r.pharmacist_id = v_user and r.status <> 'CANCELLED') then
         jsonb_build_object('imagePath', r.patient_id::text || '/' || r.id::text,
           'drugs', coalesce((
             -- DFOI-497: dòng "Không bán" giữ NONE, không bị ép thành ETC.
@@ -157,6 +167,18 @@ begin
 end;
 $$;
 
+-- 187: thân live (144), thêm điều kiện chưa huỷ cho dược sĩ.
+create or replace function private.prescription_purchase_can_read(p_name text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from private.prescription_purchase_requests r
+    where r.patient_id::text || '/' || r.id::text = p_name
+      and (r.patient_id = auth.uid() or
+        (r.pharmacist_id = auth.uid() and r.status <> 'CANCELLED'
+         and private.plan_pharmacist_ok(auth.uid(), false)))
+  );
+$$;
+
 create or replace function public.order_create(p_actor uuid, p_args jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -195,8 +217,11 @@ begin
     v_member := r.for_member_id;
   end if;
   if v_member = p_actor then v_member := null; end if;
+  -- 187: như can_edit_patient — thành viên còn hiệu lực và chủ nhóm được sửa thuốc của họ.
   if v_member is not null and not exists (select 1 from public.family_relationships family
-                                           where family.caregiver_id = p_actor and family.patient_id = v_member) then
+                                           where family.caregiver_id = p_actor and family.patient_id = v_member
+                                             and family.can_edit is true
+                                             and private.member_active(family.caregiver_id, family.patient_id)) then
     raise exception 'forbidden: not your family member';
   end if;
   if v_method not in ('DELIVERY', 'PICKUP') then raise exception 'invalid: deliveryMethod must be DELIVERY or PICKUP'; end if;
@@ -280,6 +305,10 @@ begin
     (select q.for_member_id from private.prescription_purchase_requests q where q.id = s.prescription_purchase_id),
     (select o.for_member_id from public.orders o where o.id = s.order_id),
     s.patient_id);
+  -- Quyền mua hộ kiểm lại lúc mở hồ sơ: thành viên đã rời nhóm thì không lộ hồ sơ của họ.
+  if v_patient <> s.patient_id and not private.member_active(s.patient_id, v_patient) then
+    raise exception 'forbidden: member left the family group';
+  end if;
 
   insert into public.emr_access_logs (pharmacist_id, patient_id, session_id)
   values (p_actor, v_patient, s.id);

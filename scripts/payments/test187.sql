@@ -5,6 +5,7 @@ declare
   v_host   uuid;
   v_member uuid;
   v_ids    uuid[];
+  v_ro     uuid;
   v_other  uuid;
   v_pharm  uuid;
   v_drug   uuid;
@@ -24,10 +25,13 @@ begin
      where u.deleted_at is null and u.role not in ('PHARMACIST', 'ADMIN')
        and not exists (select 1 from public.family_relationships f where u.id in (f.caregiver_id, f.patient_id))
        and not exists (select 1 from public.consultation_sessions s where s.patient_id = u.id and s.status = 'ACTIVE')
-     limit 2) u;
+     limit 3) u;
   v_host := v_ids[1];
   v_member := v_ids[2];
+  v_ro := v_ids[3];  -- thành viên chủ nhóm không được sửa thuốc
+  insert into public.family_groups (host_id, name) values (v_host, 'TEST187');
   insert into public.family_relationships (caregiver_id, patient_id, relationship) values (v_host, v_member, 'Mẹ');
+  insert into public.family_relationships (caregiver_id, patient_id, relationship, can_edit) values (v_host, v_ro, 'Bố', false);
   select pp.user_id into v_pharm from public.pharmacist_profiles pp
    where private.plan_pharmacist_ok(pp.user_id, false) and pp.user_id not in (v_host, v_member) limit 1;
   select u.id into v_other from public.users u
@@ -51,6 +55,12 @@ begin
   exception when others then v_err := sqlerrm;
   end;
   v_out := v_out || jsonb_build_object('ok_outsider_rejected', coalesce(v_err like 'forbidden: not your family member%', false));
+  begin
+    perform public.prescription_purchase_submit(gen_random_uuid(), '[{"name":"x"}]'::jsonb, v_ro);
+    v_err := null;
+  exception when others then v_err := sqlerrm;
+  end;
+  v_out := v_out || jsonb_build_object('ok_no_edit_rejected', coalesce(v_err like 'forbidden: not your family member%', false));
 
   -- 2. Gửi toa mua hộ; toa của mình bằng cách gọi cũ hai tham số.
   perform public.prescription_purchase_submit(v_req, '[{"name":"TEST187"}]'::jsonb, v_member);
@@ -90,6 +100,17 @@ begin
    where s.order_id = (o ->> 'id')::uuid and s.status = 'ACTIVE' limit 1;
   v_out := v_out || jsonb_build_object('ok_order_chat_emr', case when v_osess is null then 'no order chat (routing found nobody)'
     else (public.consult_emr(v_opharm, v_osess) #>> '{patient,id}' = v_member::text)::text end);
+  -- Thành viên rời nhóm: dược sĩ không mở được hồ sơ của họ nữa.
+  if v_osess is not null then
+    delete from public.family_relationships where caregiver_id = v_host and patient_id = v_member;
+    begin
+      perform public.consult_emr(v_opharm, v_osess);
+      v_err := null;
+    exception when others then v_err := sqlerrm;
+    end;
+    v_out := v_out || jsonb_build_object('ok_emr_after_leaving', coalesce(v_err like 'forbidden: member left%', false));
+    insert into public.family_relationships (caregiver_id, patient_id, relationship) values (v_host, v_member, 'Mẹ');
+  end if;
 
   -- 5. Huỷ.
   perform public.prescription_purchase_cancel(v_wait);
@@ -102,6 +123,9 @@ begin
   end;
   v_out := v_out || jsonb_build_object(
     'ok_cancel_waiting', (select status from private.prescription_purchase_requests where id = v_wait) = 'CANCELLED',
+    'ok_cancel_drops_notices', not exists (select 1 from public.notifications
+      where type = 'PRESCRIPTION_PURCHASE_NEW' and data ->> 'prescriptionId' = v_wait::text)
+      and not exists (select 1 from private.prescription_purchase_push_queue where prescription_id = v_wait),
     'ok_cancel_closes_chat', (select status from public.consultation_sessions where id = v_sess) <> 'ACTIVE',
     'ok_cancel_blocked_by_order', coalesce(v_err like 'conflict: an order was placed%', false));
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_other, 'role', 'authenticated')::text, true);
@@ -111,6 +135,13 @@ begin
   exception when others then v_err := sqlerrm;
   end;
   v_out := v_out || jsonb_build_object('ok_cancel_not_owner', coalesce(v_err like 'not found:%', false));
+  -- Huỷ xong dược sĩ không còn đọc ảnh hay nội dung toa; người gửi vẫn đọc.
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_pharm, 'role', 'authenticated')::text, true);
+  v_out := v_out || jsonb_build_object(
+    'ok_cancel_hides_photo', not private.prescription_purchase_can_read(v_host || '/' || v_rev),
+    'ok_cancel_hides_lines', (private.prescription_purchase_rows(true, null, v_rev) -> 0 -> 'drugs') is null);
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', v_host, 'role', 'authenticated')::text, true);
+  v_out := v_out || jsonb_build_object('ok_owner_still_reads', private.prescription_purchase_can_read(v_host || '/' || v_rev));
 
   raise exception 'TEST187 %', v_out;
 end $$;
