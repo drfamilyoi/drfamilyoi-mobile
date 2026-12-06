@@ -42,7 +42,7 @@ class FakeOrders implements OrderApi {
   @override
   Future<Order> received(String id) async {
     calls.add('received');
-    return current = Order.fromJson({...orderJson('DELIVERED'), 'addedPlans': 1});
+    return current = Order.fromJson({...orderJson('DELIVERED'), 'addedPlans': 1, 'scheduledPlans': 1});
   }
   @override
   Future<OrderCheckout> checkout(String id, String gateway) async => throw UnimplementedError();
@@ -57,11 +57,11 @@ class FakeOrders implements OrderApi {
   }
 }
 
-Future<void> openDetail(WidgetTester t, FakeOrders api) async {
+Future<void> openDetail(WidgetTester t, FakeOrders api, {Future<void> Function()? resyncAlarms}) async {
   t.view.physicalSize = const Size(800, 1600);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(MaterialApp(home: S66OrderDetail(orderId: 'o1', api: api)));
+  await t.pumpWidget(MaterialApp(home: S66OrderDetail(orderId: 'o1', api: api, resyncAlarms: resyncAlarms ?? () async {})));
   await t.pumpAndSettle();
 }
 
@@ -241,14 +241,27 @@ void main() {
     expect(find.text('Shop'), findsOneWidget);
   });
 
-  testWidgets('AC2: shipping → "Đã nhận hàng" marks it delivered', (t) async {
+  testWidgets('AC2: shipping → "Đã nhận hàng" marks it delivered and re-arms alarms', (t) async {
     final api = FakeOrders(Order.fromJson(orderJson('SHIPPING')));
-    await openDetail(t, api);
+    var resynced = 0;
+    await openDetail(t, api, resyncAlarms: () async => resynced++);
     await t.tap(find.byKey(const ValueKey('s66-received')));
     await t.pumpAndSettle();
     expect(api.calls, ['received']);
+    expect(resynced, 1);
     expect(find.text('Đã giao'), findsOneWidget);
     expect(find.byKey(const ValueKey('s66-received')), findsNothing);
+  });
+
+  test('183: received toast says what reached the schedule', () {
+    Order o(Map<String, dynamic> extra) => Order.fromJson({...orderJson('DELIVERED'), 'forMemberName': null, ...extra});
+    expect(receivedToast(o({'addedPlans': 2, 'scheduledPlans': 2})), 'Đã thêm thuốc vào lịch uống.');
+    expect(receivedToast(o({'addedPlans': 3, 'scheduledPlans': 1})),
+        'Đã thêm thuốc vào lịch uống. 2 thuốc chưa có giờ uống: mở thuốc để đặt giờ.');
+    expect(receivedToast(o({'addedPlans': 1, 'forMemberName': 'Bà Lan', 'scheduledPlans': 1})),
+        'Đã thêm thuốc vào lịch uống của Bà Lan.');
+    // DB trước 183: không có scheduledPlans.
+    expect(receivedToast(o({'addedPlans': 1})), 'Đã thêm thuốc vào danh sách thuốc.');
   });
 
   testWidgets('AC3: a paid order has no cancel, only Khiếu nại', (t) async {

@@ -94,6 +94,9 @@ class Order {
 
   /// Chỉ có trong trả lời của "Đã nhận hàng": số thuốc vừa thêm vào danh sách thuốc.
   final int? addedPlans;
+
+  /// 183: trong số đó, bao nhiêu thuốc đã có giờ uống. Null khi DB chưa có 183.
+  final int? scheduledPlans;
   const Order({
     required this.id,
     required this.code,
@@ -120,6 +123,7 @@ class Order {
     this.prescriptionId,
     this.history = const [],
     this.addedPlans,
+    this.scheduledPlans,
   });
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -143,6 +147,7 @@ class Order {
     deliveredAt: _readTime(j['deliveredAt']),
     items: [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))],
     addedPlans: (j['addedPlans'] as num?)?.toInt(),
+    scheduledPlans: (j['scheduledPlans'] as num?)?.toInt(),
     forMemberId: j['forMemberId'] as String?,
     userName: j['userName'] as String?,
     note: j['note'] as String?,
@@ -214,7 +219,7 @@ class OrderDraft {
   };
 }
 
-typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available, Rx? rx, String? rxReason});
+typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available});
 
 /// DFOI-498: phí giao hàng 0–100.000₫ — cùng luật với ràng buộc của migration 179.
 const maxDeliveryFeeVnd = 100000;
@@ -369,8 +374,6 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPri
               if (l.available) 'unitPriceVnd': l.unitPriceVnd,
               'available': l.available,
               'packaging': ?packaging[l.id],
-              'rx': ?l.rx?.toJson(),
-              'rxReason': ?l.rxReason,
             },
         ],
         'deliveryFeeVnd': deliveryFeeVnd,

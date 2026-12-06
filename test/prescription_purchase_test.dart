@@ -552,6 +552,34 @@ void main() {
     expect(find.byKey(const ValueKey('rx-draft-uncertain-0')), findsOneWidget);
   });
 
+  testWidgets('183: compose frames the dosage as matching the paper prescription', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: _PrescriptionApi(),
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => OcrResult(
+          drugs: [
+            OcrDrug(name: 'Amoxicillin 500mg', dosage: '1 viên', instructions: 'Ngày 2 lần sau ăn',
+                confidence: 0.95, isLowConfidence: false),
+          ],
+          sourceInfo: '',
+          rawText: '',
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đối chiếu từng thuốc với toa giấy. Liều phải ghi đúng như bác sĩ kê; gửi rồi thì không sửa được nữa.'),
+        findsOneWidget);
+    expect(find.textContaining('chỉnh thông tin'), findsNothing);
+
+    await tester.tap(find.text('Amoxicillin 500mg'));
+    await tester.pumpAndSettle();
+    expect(find.text('Liều theo toa'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-draft-confirm-0')), findsOneWidget);
+    expect(find.text('Ghi đúng như trên toa. Chỉ sửa chỗ máy đọc sai, không tự đổi liều.'), findsOneWidget);
+  });
+
   testWidgets('DFOI-496: an invalid dose blocks sending and names the line', (tester) async {
     final api = _PrescriptionApi();
     await tester.pumpWidget(MaterialApp(

@@ -16,6 +16,7 @@ import '../../features/orders/order_api.dart';
 import '../../features/orders/prescription_purchase.dart';
 import '../../features/orders/prescription_rx.dart';
 import '../../features/orders/product_images.dart';
+import '../../features/rx/medication_tasks.dart' show MedicationTasks;
 import '../../features/subscription/payment_webview.dart' show showPaymentPage;
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../features/subscription/subscription_screens.dart' show paymentGateways, paymentRadio;
@@ -466,12 +467,29 @@ class _OrderListCard extends StatelessWidget {
   }
 }
 
+/// Toast sau "Đã nhận hàng" (183: thuốc có liều + số lần/ngày vào lịch uống ngay).
+String receivedToast(Order o) {
+  final who = o.forMemberName == null ? '' : ' của ${o.forMemberName}';
+  final added = o.addedPlans, scheduled = o.scheduledPlans;
+  if (added == null || scheduled == null) return 'Đã thêm thuốc vào danh sách thuốc$who.';
+  final missing = added - scheduled;
+  return missing <= 0
+      ? 'Đã thêm thuốc vào lịch uống$who.'
+      : 'Đã thêm thuốc vào lịch uống$who. $missing thuốc chưa có giờ uống: mở thuốc để đặt giờ.';
+}
+
 class S66OrderDetail extends StatefulWidget {
   final String orderId;
   final OrderApi? api;
   final Future<MedicationCheck> Function(List<String> names, String? patientId)? check;
   final LoadProductImages? productImages;
-  const S66OrderDetail({super.key, required this.orderId, this.api, this.check, this.productImages});
+
+  /// Hẹn chuông cho thuốc vừa vào lịch. Chuông chỉ hẹn trên máy người uống (165): thuốc mua hộ
+  /// thành viên được máy họ hẹn lúc mở app.
+  final Future<void> Function() resyncAlarms;
+
+  const S66OrderDetail({super.key, required this.orderId, this.api, this.check, this.productImages,
+      this.resyncAlarms = MedicationTasks.resyncAlarms});
   @override
   State<S66OrderDetail> createState() => _DetailState();
 }
@@ -553,14 +571,14 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _run(Future<Order> Function() action, {String? done}) async {
+  Future<void> _run(Future<Order> Function() action, {String Function(Order)? done}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       final o = await action();
       if (!mounted) return;
       _showOrder(o);
-      if (done != null) toast(done);
+      if (done != null) toast(done(o));
     } on OrderFailure catch (e) {
       toast(e.message, error: true);
       _load();
@@ -599,7 +617,7 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
       }
     }
     await _run(() => _api.answerSubstitute(o.id, line.id, accept),
-        done: accept ? 'Đã chọn ${s.name}. Nhà thuốc sẽ báo giá.' : 'Đã báo nhà thuốc.');
+        done: (_) => accept ? 'Đã chọn ${s.name}. Nhà thuốc sẽ báo giá.' : 'Đã báo nhà thuốc.');
   }
 
   Future<void> _openChat(Order o) async {
@@ -638,7 +656,7 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
         ]),
       ),
     );
-    if (ok == true) await _run(() => _api.cancel(widget.orderId), done: 'Đã huỷ đơn.');
+    if (ok == true) await _run(() => _api.cancel(widget.orderId), done: (_) => 'Đã huỷ đơn.');
   }
 
   Future<void> _pay() async {
@@ -890,8 +908,11 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
         ),
       if (a.contains(OrderAction.received))
         PrimaryButton('Đã nhận hàng', key: const ValueKey('s66-received'),
-            onTap: _busy ? null : () => _run(() => _api.received(o.id),
-                done: 'Đã thêm thuốc vào danh sách thuốc${o.forMemberName == null ? '' : ' của ${o.forMemberName}'}.')),
+            onTap: _busy ? null : () => _run(() async {
+                  final done = await _api.received(o.id);
+                  if (done.forMemberId == null) unawaited(widget.resyncAlarms());
+                  return done;
+                }, done: receivedToast)),
       if (a.contains(OrderAction.transfer))
         PrimaryButton('Chuyển nhà thuốc khác', key: const ValueKey('s66-transfer'),
             onTap: _busy ? null : () => _run(() => _api.transfer(o.id))),

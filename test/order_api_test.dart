@@ -56,7 +56,7 @@ void main() {
     final api = HttpOrderApi(
       client: MockClient((r) async {
         sent = r;
-        return http.Response(jsonEncode({...orderJson('DELIVERED'), 'addedPlans': 1}), 200,
+        return http.Response(jsonEncode({...orderJson('DELIVERED'), 'addedPlans': 2, 'scheduledPlans': 1}), 200,
             headers: {'content-type': 'application/json; charset=utf-8'});
       }),
       baseUrl: Uri.parse('https://be.test'),
@@ -66,6 +66,8 @@ void main() {
     expect(sent.url.path, '/api/v1/orders/o1/received');
     expect(sent.headers['Authorization'], 'Bearer tok');
     expect(o.status, OrderStatus.delivered);
+    expect(o.addedPlans, 2);
+    expect(o.scheduledPlans, 1);
   });
 
   test('DFOI-472: list sends role, status, limit and the cursor; reads next', () async {
@@ -156,14 +158,14 @@ void main() {
       identity: () => const ConsultationIdentity('ph', 'tok'),
     );
     await api.price('o1', [
-      (id: 'i1', unitPriceVnd: 50000, available: true, rx: const Rx(dose: 1, doseUnit: 'viên', days: 5), rxReason: 'Uống no'),
-      (id: 'i2', unitPriceVnd: null, available: false, rx: null, rxReason: null),
+      (id: 'i1', unitPriceVnd: 50000, available: true),
+      (id: 'i2', unitPriceVnd: null, available: false),
     ], 10000);
     expect(sent.url.path, '/api/v1/orders/o1/price');
+    // 183: liều khoá theo toa — lên đơn không bao giờ gửi rx.
     expect(jsonDecode(sent.body), {
       'items': [
-        {'id': 'i1', 'unitPriceVnd': 50000, 'available': true,
-         'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5}, 'rxReason': 'Uống no'},
+        {'id': 'i1', 'unitPriceVnd': 50000, 'available': true},
         {'id': 'i2', 'available': false},
       ],
       'deliveryFeeVnd': 10000,
