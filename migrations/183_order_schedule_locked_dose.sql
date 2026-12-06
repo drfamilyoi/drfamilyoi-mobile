@@ -12,8 +12,13 @@
 --    "Trước khi ngủ", > 3 lần/ngày, thiếu liều hoặc số lần: như 182 (chưa có giờ, "Mở thuốc để đặt giờ uống").
 --    Số còn lại của thuốc có giờ: số viên đã mua khi quy cách là "Viên", không thì đủ cả liệu trình
 --    (liều × lần × ngày, không ghi số ngày thì 30 — như S22).
---    Người uống đã có thuốc ACTIVE cùng tên (khoá tên của 164): cộng tồn kho vào thuốc đó, không tạo thuốc mới
---    (trước 183 trường hợp này làm "Đã nhận hàng" lỗi vì trigger chống trùng tên).
+--    Người uống đã có thuốc ACTIVE cùng tên (khoá tên của 164; trước 183 "Đã nhận hàng" lỗi vì trigger này):
+--      * dòng không có liều, hoặc cùng liều mỗi lần + số lần/ngày (= số giờ uống) → cộng tồn kho, giữ giờ tự đặt,
+--        ngày kết thúc kéo tới hết liệu trình mới nếu dài hơn;
+--      * liều khác → ngưng thuốc cũ như "Ngưng" của app (161: COMPLETED + tracking_ended_at, tắt chuông, bỏ liều
+--        chờ từ giờ trở đi; lịch sử giữ nguyên), tạo thuốc mới theo toa với tồn còn lại + số vừa mua, giữ chuông.
+--    Dòng giỏ có quy cách lấy từ dược thư (trigger order_item_packaging, "Hộp 10 vỉ x 10 viên"), nên tồn kho của
+--    thuốc có giờ thường là cả liệu trình; chỉ dòng toa dược sĩ chọn "Viên" mới lấy đúng số viên đã mua.
 --    Trả thêm `scheduledPlans` = số thuốc (mới hoặc đã có) đang có giờ uống.
 -- Không cần deploy BE (/received và /price chuyển nguyên). App cũ: chỉnh liều bị từ chối với lỗi trên.
 -- Đừng chạy lại 182 sau 183 (mất lịch uống; lỡ chạy thì chạy lại 183).
@@ -84,14 +89,12 @@ begin
    where order_id = o.id and pharmacist_id = o.pharmacist_id and closed_at is null;
   perform private.end_order_chat(o.session_id, v_now);
   update public.orders set status = 'DELIVERED', delivered_at = v_now, updated_at = v_now where id = o.id returning * into o;
-
   v_patient := coalesce(o.for_member_id, o.user_id);
   select h.breakfast_time, h.lunch_time, h.dinner_time into v_b, v_l, v_d
     from public.health_profiles h where h.user_id = v_patient;
   v_b := coalesce(v_b, time '07:00');
   v_l := coalesce(v_l, time '11:30');
   v_d := coalesce(v_d, time '18:30');
-
   for r in
     select i.commercial_drug_id, i.drug_name, i.quantity, i.packaging, x.rx,
            (x.rx ->> 'timesPerDay')::int as times
@@ -113,28 +116,36 @@ begin
     v_stock := case when v_timing is not null and lower(btrim(coalesce(r.packaging, ''))) <> 'viên'
                     then (r.rx ->> 'dose')::numeric * r.times * coalesce((r.rx ->> 'days')::int, 30)
                     else r.quantity end;
-
-    -- Mua lại thuốc đang dùng (164 không cho hai thuốc cùng tên đang dùng):
-    --   dòng không có liều → chỉ nạp thêm vào thuốc cũ;
-    --   có liều → liều theo toa mới: ngưng thuốc cũ (INACTIVE như nút ngưng của app — giữ lịch sử uống,
-    --   không xoá giờ cũ vì log bị xoá theo), tạo thuốc mới bên dưới với tồn còn lại + số vừa mua,
-    --   giữ lựa chọn chuông của người dùng.
+    -- Mua lại thuốc đang dùng: cùng liều + số lần → nạp thêm, giữ giờ; liều khác → ngưng thuốc cũ như "Ngưng"
+    -- của app (161), tạo thuốc mới theo toa với tồn còn lại + số vừa mua, giữ lựa chọn chuông.
     v_old := null;
     select * into v_old from public.medication_plans m
      where m.patient_id = v_patient and m.status = 'ACTIVE' and m.end_date >= v_today
        and private.medication_name_key(m.custom_medicine_name) = private.medication_name_key(r.drug_name)
      order by m.created_at limit 1;
-    if v_old.id is not null and not coalesce(r.rx ? 'dose', false) then
-      update public.medication_plans set stock_quantity = coalesce(stock_quantity, 0) + v_stock where id = v_old.id;
+    if v_old.id is not null and (not coalesce(r.rx ? 'dose', false) or (
+         -- ponytail: so số đầu của chuỗi liều cũ ("1 viên", "1 (Viên)" của S19), không so đơn vị.
+         replace(substring(v_old.dosage from '^\s*([0-9]+(?:[.,][0-9]+)?)'), ',', '.')::numeric
+           is not distinct from (r.rx ->> 'dose')::numeric
+         and (select count(*) from public.medication_schedules s where s.plan_id = v_old.id) = r.times)) then
+      update public.medication_plans
+         set stock_quantity = coalesce(stock_quantity, 0) + v_stock,
+             end_date = case when r.rx ? 'days' and end_date <> date '9999-12-31'
+                             then greatest(end_date, v_today + (r.rx ->> 'days')::int - 1) else end_date end
+       where id = v_old.id;
       v_n := v_n + 1;
       if exists (select 1 from public.medication_schedules s where s.plan_id = v_old.id) then v_s := v_s + 1; end if;
       continue;
     end if;
     if v_old.id is not null then
-      update public.medication_plans set status = 'INACTIVE' where id = v_old.id;
+      update public.medication_plans
+         set status = 'COMPLETED', tracking_ended_at = v_now, alarm_enabled = false, remind_before = false
+       where id = v_old.id;
+      delete from public.medication_logs l using public.medication_schedules s
+       where l.schedule_id = s.id and s.plan_id = v_old.id and l.status = 'PENDING' and l.taken_at is null
+         and l.scheduled_date + l.scheduled_time >= (v_now at time zone 'Asia/Ho_Chi_Minh');
       v_stock := v_stock + greatest(coalesce(v_old.stock_quantity, 0), 0);
     end if;
-
     insert into public.medication_plans (patient_id, commercial_drug_id, custom_medicine_name, dosage, instructions,
                                          stock_quantity, start_date, end_date, status, schedule_mode, meal_offset_minutes,
                                          alarm_enabled, remind_before)
@@ -154,7 +165,6 @@ begin
       coalesce(v_old.alarm_enabled, true), coalesce(v_old.remind_before, false))
     returning id into v_plan;
     v_n := v_n + 1;
-
     if v_timing is not null then
       insert into public.medication_schedules (plan_id, reminder_time, meal)
       select v_plan, m.t + make_interval(mins => v_offset), m.meal
@@ -163,7 +173,6 @@ begin
       v_s := v_s + 1;
     end if;
   end loop;
-
   return private.order_dto(o) || jsonb_build_object('addedPlans', v_n, 'scheduledPlans', v_s,
     'pushes', private.order_push(o.pharmacist_id, 'Khách đã nhận hàng',
                                  'Đơn ' || private.order_code(o) || ' đã giao xong.', 'ORDER_DELIVERED', o.id));

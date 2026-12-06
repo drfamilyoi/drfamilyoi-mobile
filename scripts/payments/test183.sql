@@ -15,13 +15,14 @@ declare
   v_res     jsonb;
   p         public.medication_plans%rowtype;
   v_old_e   uuid;
+  v_old_g   uuid;
   v_out     jsonb := '{}'::jsonb;
 begin
   select pp.user_id into v_pharm from public.pharmacist_profiles pp
    where private.plan_pharmacist_ok(pp.user_id, false) limit 1;
   select id into v_patient from public.users
    where role in ('USER','PATIENT','HOST','MEMBER') and deleted_at is null and id <> v_pharm limit 1;
-  select array_agg(id) into v_drugs from (select id from public.commercial_drugs where private.order_drug_online_ok(id) limit 6) x;
+  select array_agg(id) into v_drugs from (select id from public.commercial_drugs where private.order_drug_online_ok(id) limit 7) x;
   select coalesce(h.breakfast_time, '07:00'), coalesce(h.dinner_time, '18:30') into v_b, v_d
     from (select 1) one left join public.health_profiles h on h.user_id = v_patient;
 
@@ -61,8 +62,10 @@ begin
   v_out := v_out || '{"ok_other_keys_free": true}';
 
   -- 3. Nhận hàng: thuốc vào lịch uống.
-  -- E: đang dùng, toa mới có liều → thuốc cũ ngưng, thuốc mới theo toa, giữ tồn + chuông.
+  -- E: đang dùng 1 lần/ngày, toa mới 2 lần/ngày → thuốc cũ ngưng, thuốc mới theo toa, giữ tồn + chuông.
   -- F: đang dùng, dòng không có liều → chỉ nạp thêm.
+  -- G: đang dùng đúng liều + số lần, giờ tự đặt 08:00 → chỉ nạp thêm, giữ giờ, kéo ngày kết thúc.
+  -- Dòng giỏ lấy quy cách từ dược thư (trigger order_item_packaging), nên tồn = cả liệu trình.
   insert into public.medication_plans (patient_id, custom_medicine_name, dosage, frequency_type,
                                        stock_quantity, start_date, end_date, status, alarm_enabled, remind_before)
   values (v_patient, 'TEST183 thuốc E', '1 viên', 'daily', 5, v_today, v_today + 10, 'ACTIVE', false, true)
@@ -70,17 +73,23 @@ begin
   insert into public.medication_plans (patient_id, custom_medicine_name, dosage, frequency_type,
                                        stock_quantity, start_date, end_date, status)
   values (v_patient, 'TEST183 thuốc F', '1 viên', 'daily', 4, v_today, v_today + 10, 'ACTIVE');
+  insert into public.medication_plans (patient_id, custom_medicine_name, dosage, frequency_type,
+                                       stock_quantity, start_date, end_date, status)
+  values (v_patient, 'TEST183 thuốc G', '2 (Viên)', 'daily', 3, v_today, v_today + 2, 'ACTIVE')
+  returning id into v_old_g;
+  insert into public.medication_schedules (plan_id, reminder_time) values (v_old_g, '08:00');
   insert into public.order_items (order_id, commercial_drug_id, drug_name, quantity, packaging, rx) values
     (o, v_drugs[2], 'TEST183 thuốc B', 1, 'Hộp', '{"dose":1,"doseUnit":"viên","timesPerDay":1,"instructions":"Uống trước khi ngủ"}'),
     (o, v_drugs[3], 'TEST183 thuốc C', 3, 'Hộp', null),
     (o, v_drugs[4], 'TEST183 thuốc D', 18, 'Viên', '{"dose":2,"doseUnit":"viên","timesPerDay":3,"days":3,"instructions":"Uống trước ăn"}'),
     (o, v_drugs[5], 'TEST183 thuốc E', 10, 'Viên', '{"dose":1,"doseUnit":"viên","timesPerDay":2,"days":7}'),
-    (o, v_drugs[6], 'TEST183 thuốc F', 6, 'Viên', null);
+    (o, v_drugs[6], 'TEST183 thuốc F', 6, 'Viên', null),
+    (o, v_drugs[7], 'TEST183 thuốc G', 1, 'Hộp', '{"dose":2,"doseUnit":"viên","timesPerDay":1,"days":10}');
   update public.orders set status = 'SHIPPING' where id = o;
   v_res := public.order_received(v_patient, o);
   v_out := v_out || jsonb_build_object(
-    'ok_added', (v_res ->> 'addedPlans')::int = 6,
-    'ok_scheduled', (v_res ->> 'scheduledPlans')::int = 3);
+    'ok_added', (v_res ->> 'addedPlans')::int = 7,
+    'ok_scheduled', (v_res ->> 'scheduledPlans')::int = 4);
 
   select * into p from public.medication_plans where patient_id = v_patient and custom_medicine_name = 'TEST183 thuốc A';
   v_out := v_out || jsonb_build_object(
@@ -108,15 +117,22 @@ begin
   select * into p from public.medication_plans
    where patient_id = v_patient and custom_medicine_name = 'TEST183 thuốc E' and status = 'ACTIVE';
   v_out := v_out || jsonb_build_object(
-    'ok_e_old_stopped', (select status from public.medication_plans where id = v_old_e) = 'INACTIVE',
+    'ok_e_old_stopped', (select status = 'COMPLETED' and tracking_ended_at is not null and not alarm_enabled
+                           from public.medication_plans where id = v_old_e),
     'ok_e_new_dose', p.id <> v_old_e and p.dosage = '1 viên' and p.end_date = v_today + 6
-      and p.instructions = 'Bữa ăn: Sau ăn' and p.stock_quantity = 15,
+      and p.instructions = 'Bữa ăn: Sau ăn' and p.stock_quantity = 19,
     'ok_e_keeps_alarm_choice', not p.alarm_enabled and p.remind_before,
     'ok_e_two_slots', (select count(*) from public.medication_schedules s where s.plan_id = p.id) = 2);
 
   v_out := v_out || jsonb_build_object('ok_f_refilled',
     (select count(*) from public.medication_plans where patient_id = v_patient and custom_medicine_name = 'TEST183 thuốc F') = 1
     and (select stock_quantity from public.medication_plans where patient_id = v_patient and custom_medicine_name = 'TEST183 thuốc F') = 10);
+
+  select * into p from public.medication_plans where id = v_old_g;
+  v_out := v_out || jsonb_build_object('ok_g_same_dose_refilled',
+    p.status = 'ACTIVE' and p.stock_quantity = 23 and p.end_date = v_today + 9
+    and (select count(*) from public.medication_plans where patient_id = v_patient and custom_medicine_name = 'TEST183 thuốc G') = 1
+    and (select array_agg(reminder_time::text) from public.medication_schedules where plan_id = v_old_g) = array['08:00:00']);
 
   raise exception 'TEST183 %', v_out;
 end $$;
