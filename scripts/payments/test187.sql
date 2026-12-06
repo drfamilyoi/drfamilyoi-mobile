@@ -143,5 +143,16 @@ begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_host, 'role', 'authenticated')::text, true);
   v_out := v_out || jsonb_build_object('ok_owner_still_reads', private.prescription_purchase_can_read(v_host || '/' || v_rev));
 
+  -- Nhận hàng sau khi chủ nhóm mất quyền sửa thuốc: đơn giao xong, không ghi thuốc vào lịch thành viên.
+  perform set_config('request.jwt.claims', '', true);
+  update public.orders set status = 'SHIPPING', pharmacist_id = coalesce(pharmacist_id, v_pharm)
+   where id = (o ->> 'id')::uuid;
+  delete from public.family_relationships where caregiver_id = v_host and patient_id = v_member;
+  insert into public.family_relationships (caregiver_id, patient_id, relationship, can_edit) values (v_host, v_member, 'Mẹ', false);
+  o := public.order_received(v_host, (o ->> 'id')::uuid);
+  v_out := v_out || jsonb_build_object(
+    'ok_received_without_permission', (o ->> 'skippedMember')::boolean is true and (o ->> 'addedPlans')::int = 0
+      and not exists (select 1 from public.medication_plans where patient_id = v_member and custom_medicine_name = 'TEST187'));
+
   raise exception 'TEST187 %', v_out;
 end $$;
