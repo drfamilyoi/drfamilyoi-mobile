@@ -476,11 +476,6 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         setState(() => _error = 'Nhập tên cho những dòng có thông tin thuốc.');
         return;
       }
-      final problem = line.rx.error;
-      if (name.isNotEmpty && problem != null) {
-        setState(() => _error = 'Dòng "$name": $problem');
-        return;
-      }
     }
     FocusScope.of(context).unfocus();
     final lines = [
@@ -490,7 +485,8 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
             name: line.name.text.trim(),
             // App cũ chỉ đọc "details": gửi kèm bản tóm tắt.
             details: _truncate(line.rx.value.summary, 500),
-            rx: line.rx.value,
+            // 184: người dùng không sửa liều. Máy đọc ra liều sai luật thì không gửi liều; dược sĩ ghi theo ảnh toa.
+            rx: line.rx.error == null ? line.rx.value : null,
           ),
     ];
     setState(() {
@@ -659,7 +655,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
               ),
               const SizedBox(height: 6),
               Text(
-                _message ?? 'Đối chiếu từng thuốc với toa giấy. Liều phải ghi đúng như bác sĩ kê; gửi rồi thì không sửa được nữa.',
+                _message ?? 'Kiểm tra tên thuốc. Liều dùng do dược sĩ đối chiếu với ảnh toa và xác nhận.',
                 style: serif(14, color: T.n700),
               ),
               const SizedBox(height: 12),
@@ -784,21 +780,19 @@ class _PrescriptionDraftRowState extends State<_PrescriptionDraftRow> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text('Liều theo toa', style: serif(14, weight: FontWeight.w700)),
+                Text('Liều máy đọc từ toa', style: serif(14, weight: FontWeight.w700)),
                 const SizedBox(height: 2),
+                // 184: chỉ để xem. Dược sĩ đối chiếu với ảnh toa, sửa nếu máy đọc sai và xác nhận.
                 Text(
-                  uncertain
-                      ? 'Máy đọc chưa chắc chắn. Đối chiếu từng ô với ảnh toa.'
-                      : 'Ghi đúng như trên toa. Chỉ sửa chỗ máy đọc sai, không tự đổi liều.',
+                  'Dược sĩ sẽ đối chiếu với ảnh toa và xác nhận liều. Bạn không cần sửa.',
                   key: ValueKey('rx-draft-confirm-$index'),
-                  style: serif(13, color: uncertain ? T.amber : T.n700),
+                  style: serif(13, color: T.n700),
                 ),
                 const SizedBox(height: 8),
-                RxFieldsEditor(
-                  rx: line.rx,
-                  keyPrefix: 'rx-draft-$index',
-                  enabled: enabled,
-                ),
+                if (line.rx.value.isEmpty)
+                  Text('Máy chưa đọc được liều.', style: serif(14, color: T.n700))
+                else
+                  RxFacts(line.rx.value, key: ValueKey('rx-draft-facts-$index')),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,

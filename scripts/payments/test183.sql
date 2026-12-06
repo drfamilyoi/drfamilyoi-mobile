@@ -1,6 +1,7 @@
 -- Kiểm 183 trên dữ liệu thật, trong một giao dịch rồi huỷ: khối cuối luôn raise để rollback.
 -- Chạy sau 183. Kết quả nằm trong thông báo lỗi "TEST183 {...}"; mọi khoá "ok_*" phải là true.
 -- Sau 183, bước chỉnh liều và bước 5 của test182.sql không còn đúng — cố ý.
+-- Sau 184, bước 2 (khoá rx dòng toa) chỉ đúng với toa đã gửi báo giá; toa còn đang xem thì dược sĩ sửa được — cố ý.
 do $$
 declare
   v_pharm   uuid;

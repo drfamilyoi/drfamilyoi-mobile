@@ -1436,6 +1436,8 @@ class MedicationTasks {
         'schedule_mode': r['schedule_mode'] ?? 'CUSTOM',
         'alarm_meals': slots.meals,
         'stock_quantity': stock,
+        // 184: thuốc theo toa dược sĩ đã xác nhận — S19 chỉ cho đổi giờ, chuông, tồn kho.
+        'dose_locked': r['dose_locked'] == true,
       };
     }).toList();
   }

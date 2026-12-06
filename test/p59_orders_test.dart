@@ -140,6 +140,13 @@ Future<void> _detail(WidgetTester t, FakePharmacistOrders api) async {
   await t.pumpAndSettle();
 }
 
+Future<void> confirmDose(WidgetTester t, int index) async {
+  final box = find.byKey(ValueKey('rx-confirm-$index'));
+  await t.ensureVisible(box);
+  await t.tap(box);
+  await t.pumpAndSettle();
+}
+
 void main() {
   testWidgets('list puts an order under its tab', (t) async {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -372,6 +379,7 @@ void main() {
         find.byKey(const ValueKey('rx-quote-delivery')),
         '10000',
       );
+      await confirmDose(t, 0);
       await t.tap(find.text('Gửi kết quả'));
       await t.pumpAndSettle();
       expect(find.text('Xem lại kết quả toa'), findsOneWidget);
@@ -385,6 +393,7 @@ void main() {
       await t.pumpAndSettle();
       expect(prescriptionApi.submittedLines.single.unitPriceVnd, 25000);
       expect(prescriptionApi.submittedLines.single.packaging, 'Vỉ');
+      expect(prescriptionApi.submittedLines.single.rxConfirmed, isTrue);
       expect(prescriptionApi.submittedDeliveryFee, 10000);
 
     expect(find.text('Đã phản hồi'), findsOneWidget);
@@ -565,6 +574,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Hộp').last);
       await t.pumpAndSettle();
+      await confirmDose(t, 0);
 
       await t.tap(find.text('Gửi kết quả'));
       await t.pumpAndSettle();
@@ -700,20 +710,43 @@ void main() {
     expect(find.text('Không bán'), findsOneWidget);
   });
 
-  testWidgets('183: the review shows the dosage read-only', (t) async {
+  testWidgets('184: the review needs each dosage confirmed against the prescription', (t) async {
     final api = await pumpReview(t, const [
       PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp',
           rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7)),
     ]);
     expect(find.text('7 ngày'), findsOneWidget);
-    expect(find.byKey(const ValueKey('rx-edit-0')), findsNothing);
-    expect(find.byKey(const ValueKey('rx-locked-0')), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('rx-counter-address')), '12 Nguyễn Trãi');
     await send(t);
-    expect(find.textContaining('Đã chỉnh liều'), findsNothing);
+    expect(find.text('Đối chiếu liều với ảnh toa rồi đánh dấu xác nhận.'), findsOneWidget);
+    expect(api.submittedLines, isEmpty);
+    await confirmDose(t, 0);
+    await send(t);
+    expect(find.textContaining('(đã sửa theo toa)'), findsNothing);
     await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
     await t.pumpAndSettle();
-    expect(api.submittedLines.single.classification, 'ETC');
+    expect(api.submittedLines.single.rxConfirmed, isTrue);
+    expect(api.submittedLines.single.rx, isNull);
+  });
+
+  testWidgets('184: the pharmacist corrects a misread dosage without a reason', (t) async {
+    final api = await pumpReview(t, const [
+      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp',
+          rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7)),
+    ]);
+    await t.tap(find.byKey(const ValueKey('rx-edit-0')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('rx-review-0-dose')), '2');
+    expect(find.textContaining('Lý do'), findsNothing);
+    await t.enterText(find.byKey(const ValueKey('rx-counter-address')), '12 Nguyễn Trãi');
+    await confirmDose(t, 0);
+    await send(t);
+    expect(find.textContaining('(đã sửa theo toa)'), findsOneWidget);
+    await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
+    await t.pumpAndSettle();
+    expect(api.submittedLines.single.rx?.dose, 2);
+    expect(api.submittedLines.single.rx?.days, 7);
+    expect(api.submittedLines.single.rxConfirmed, isTrue);
   });
 
   testWidgets('183: p60 shows the prescription dosage read-only and prices without it', (t) async {

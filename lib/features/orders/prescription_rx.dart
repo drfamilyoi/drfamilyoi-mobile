@@ -313,7 +313,8 @@ class RxFacts extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(firstDose ? 'Dược sĩ ghi liều dùng' : 'Dược sĩ đã chỉnh liều',
+                // 184: dược sĩ sửa cho khớp toa không kèm lý do; trước 184 là "chỉnh liều" kèm lý do.
+                Text(firstDose ? 'Dược sĩ ghi liều dùng' : note == null || note.isEmpty ? 'Dược sĩ đã sửa theo toa' : 'Dược sĩ đã chỉnh liều',
                     style: serif(14, weight: FontWeight.w700, color: T.amber)),
                 for (final (label, from, to) in changes)
                   Text('$label: $from → $to', style: serif(13, color: T.ink)),
