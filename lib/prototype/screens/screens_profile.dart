@@ -1116,10 +1116,10 @@ class _S13State extends State<S13> {
     final id = '${_member!['id']}';
     try {
       final meds = await (widget.loadMeds ?? (m) => MedicationTasks.fetchMedications(patientId: m))(id);
-      final owners = await (widget.loadOwners ?? loadEditableMembers)();
+      final owners = await (widget.loadOwners ?? loadEditableMembers)().catchError((_) => const <MedicationOwner>[]);
       if (!mounted) return;
       setState(() {
-        _meds = meds.where((med) => med['status'] != 'COMPLETED').toList();
+        _meds = meds.where((med) => !MedicationTasks.trackingEnded(med)).toList();
         _medsFailed = false;
         _canEdit = owners.any((o) => o.id == id);
       });
@@ -1415,6 +1415,7 @@ class _S13State extends State<S13> {
           ),
         );
     return Screen(
+      onRefresh: _member == null ? null : () => Future.wait([_load(), _loadMeds()]),
       masthead: Masthead(kicker: '', title: name, back: true, onBack: () => back(context)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -296,5 +296,136 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, isEmpty);
     });
+
+    test('trackingEnded nhận diện COMPLETED, INACTIVE, tracking_ended_at và hết hạn liệu trình', () {
+      final today = DateTime(2026, 12, 6, 10, 30);
+      expect(MedicationTasks.trackingEnded({'status': 'COMPLETED'}, now: today), isTrue);
+      expect(MedicationTasks.trackingEnded({'status': 'INACTIVE'}, now: today), isTrue);
+      expect(
+        MedicationTasks.trackingEnded({'status': 'ACTIVE', 'tracking_ended_at': DateTime(2026, 12, 5)}, now: today),
+        isTrue,
+      );
+      expect(
+        MedicationTasks.trackingEnded({'status': 'ACTIVE', 'end_date': DateTime(2026, 12, 5)}, now: today),
+        isTrue,
+      );
+      expect(
+        MedicationTasks.trackingEnded({'status': 'ACTIVE', 'end_date': DateTime(2026, 12, 6)}, now: today),
+        isFalse,
+      );
+      expect(
+        MedicationTasks.trackingEnded(
+          {'status': 'ACTIVE', 'long_term': true, 'end_date': DateTime(2025, 1, 1)},
+          now: today,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('S13 ẩn thuốc hết hạn, COMPLETED, INACTIVE, tracking_ended_at — khớp S18 Đang dùng', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final now = DateTime.now();
+      final yesterday = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+      final tomorrow = DateTime(now.year, now.month, now.day).add(const Duration(days: 1));
+      var adherenceCalls = 0;
+      var medsCalls = 0;
+      var meds = <Map<String, dynamic>>[
+        {
+          'id': 'active-1',
+          'patient_id': _member.id,
+          'status': 'ACTIVE',
+          'end_date': tomorrow,
+          'name': 'Amlodipine',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['08:00:00'],
+        },
+        {
+          'id': 'long-term-1',
+          'patient_id': _member.id,
+          'status': 'ACTIVE',
+          'long_term': true,
+          'end_date': DateTime(9999, 12, 31),
+          'name': 'Metformin',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['19:00:00'],
+        },
+        {
+          'id': 'expired-1',
+          'patient_id': _member.id,
+          'status': 'ACTIVE',
+          'end_date': yesterday,
+          'name': 'Thuốc hết liệu trình',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['07:00:00'],
+        },
+        {
+          'id': 'completed-1',
+          'patient_id': _member.id,
+          'status': 'COMPLETED',
+          'end_date': tomorrow,
+          'name': 'Thuốc đã kết thúc',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['09:00:00'],
+        },
+        {
+          'id': 'inactive-1',
+          'patient_id': _member.id,
+          'status': 'INACTIVE',
+          'end_date': tomorrow,
+          'name': 'Thuốc đã xoá',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['10:00:00'],
+        },
+        {
+          'id': 'ended-at-1',
+          'patient_id': _member.id,
+          'status': 'ACTIVE',
+          'tracking_ended_at': yesterday,
+          'end_date': tomorrow,
+          'name': 'Thuốc đã dừng theo dõi',
+          'dosage_per_time': '1 viên',
+          'alarm_times': ['11:00:00'],
+        },
+      ];
+
+      await tester.pumpWidget(MaterialApp(
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          settings: RouteSettings(name: 's13', arguments: {
+            'id': _member.id,
+            'name': _member.name,
+          }),
+          builder: (_) => S13(
+            loadAdherence: (_, _) async {
+              adherenceCalls++;
+              return const {};
+            },
+            loadMeds: (_) async {
+              medsCalls++;
+              return meds;
+            },
+            loadOwners: () async => const [_member],
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 viên Amlodipine'), findsOneWidget);
+      expect(find.text('1 viên Metformin'), findsOneWidget);
+      expect(find.textContaining('Thuốc hết liệu trình'), findsNothing);
+      expect(find.textContaining('Thuốc đã kết thúc'), findsNothing);
+      expect(find.textContaining('Thuốc đã xoá'), findsNothing);
+      expect(find.textContaining('Thuốc đã dừng theo dõi'), findsNothing);
+
+      // Khi mọi thuốc đều đã kết thúc và kéo làm mới: S13 cập nhật sang trạng thái trống.
+      meds = [meds[2]];
+      await tester.drag(find.byType(RefreshIndicator), const Offset(0, 500));
+      await tester.pumpAndSettle();
+      expect(adherenceCalls, greaterThanOrEqualTo(2));
+      expect(medsCalls, greaterThanOrEqualTo(2));
+      expect(find.text('Bé An chưa có thuốc nào.'), findsOneWidget);
+    });
   });
 }
