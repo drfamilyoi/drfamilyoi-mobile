@@ -1,5 +1,5 @@
 import '../../features/family/family_refresh.dart';
-// Group M — màn hình bổ sung theo danh sách use case (40, 49–53).
+// Group M — màn hình bổ sung theo danh sách use case (49–53).
 // ponytail: một file cho các UC còn thiếu; tách theo nhóm khi file này quá 600 dòng.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -21,122 +21,6 @@ import '../../features/family/family_service.dart';
 import '../../data/models/users_model.dart';
 import '../../data/models/family_invites_model.dart';
 import '../../data/models/family_relationships_model.dart';
-
-// 40 · Chỉ số sức khỏe (Track Vitals · UC-30).
-class S40 extends StatefulWidget {
-  const S40({super.key});
-  @override
-  State<S40> createState() => _S40State();
-}
-
-class _S40State extends State<S40> {
-  int metric = 0; // 0 huyết áp, 1 đường huyết
-
-  // (nhãn cột, giá trị 0..1 để vẽ cột, text hiển thị, ngoài ngưỡng?)
-  static const _bp = [
-    ('T2', 0.52, '128/82', false),
-    ('T3', 0.58, '134/86', false),
-    ('T4', 0.49, '125/80', false),
-    ('T5', 0.86, '158/95', true),
-    ('T6', 0.63, '138/88', false),
-    ('T7', 0.55, '130/84', false),
-    ('CN', 0.60, '136/85', false),
-  ];
-  static const _bg = [
-    ('T2', 0.44, '5.6', false),
-    ('T3', 0.51, '6.2', false),
-    ('T4', 0.78, '8.9', true),
-    ('T5', 0.58, '6.8', false),
-    ('T6', 0.47, '5.9', false),
-    ('T7', 0.53, '6.4', false),
-    ('CN', 0.50, '6.1', false),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final data = metric == 0 ? _bp : _bg;
-    final unit = metric == 0 ? 'mmHg' : 'mmol/L';
-    return Screen(
-      masthead: Masthead(
-          kicker: 'CHỈ SỐ · UC-30', title: 'Chỉ số sức khỏe', back: true, onBack: () => go(context, 's07')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Segmented(const ['Huyết áp', 'Đường huyết'], selected: metric, onTap: (i) => setState(() => metric = i)),
-          const SectionLabel('7 NGÀY GẦN NHẤT'),
-          const InkRule(bottom: 14),
-          SizedBox(
-            height: 168,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (label, v, text, hot) in data)
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(text,
-                            style: serif(10, weight: FontWeight.w600, color: hot ? T.red : T.n600)),
-                        const SizedBox(height: 5),
-                        Container(
-                          height: 108 * v,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          decoration: BoxDecoration(
-                            color: hot ? T.red : T.greenMid,
-                            border: Border.all(color: hot ? T.redDeep : T.green, width: 1),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(label, style: serif(11, color: T.n700)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const InkRule(top: 12, bottom: 12),
-          Row(children: [
-            Text('Đơn vị · $unit', style: serif(12, color: T.n600)),
-            const Spacer(),
-            const Tag('1 lần vượt ngưỡng', bg: T.redTint, fg: T.red),
-          ]),
-          const SizedBox(height: 16),
-          Panel(
-            bg: T.redTint,
-            border: T.red,
-            child: Row(children: [
-              PhosphorIcon(PhosphorIconsDuotone.warning, size: 20, color: T.red),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                    metric == 0
-                        ? 'Ngày 05/08 huyết áp 158/95 — cao hơn ngưỡng 140/90. Nên hỏi dược sĩ.'
-                        : 'Ngày 04/08 đường huyết 8.9 — cao hơn ngưỡng 7.0 sau ăn 2 giờ.',
-                    style: serif(12.5, color: T.redDeep, height: 1.45)),
-              ),
-            ]),
-          ),
-          const SectionLabel('GHI CHỈ SỐ MỚI'),
-          if (metric == 0)
-            Row(children: [
-              const Expanded(child: UnderlineField('Tâm thu', '130', focused: true)),
-              const SizedBox(width: 16),
-              const Expanded(child: UnderlineField('Tâm trương', '84')),
-            ])
-          else
-            const UnderlineField('Đường huyết', '6.1', focused: true),
-          const SizedBox(height: 20),
-          UnderlineField('Thời điểm', 'Hôm nay · 07:15',
-              suffix: PhosphorIcon(PhosphorIconsDuotone.clock, size: 20, color: T.n500)),
-          const SizedBox(height: 24),
-          PrimaryButton('Lưu chỉ số', onTap: () => go(context, 's07')),
-          const SizedBox(height: 10),
-          GhostButton('Gặp dược sĩ về chỉ số này', onTap: () => go(context, 's31')),
-        ],
-      ),
-    );
-  }
-}
 
 // 49 · Nhật ký uống thuốc (View Medication Log · UC-36).
 class S49 extends StatefulWidget {

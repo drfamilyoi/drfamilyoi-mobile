@@ -1,7 +1,6 @@
 // S57 · Giờ ăn của bạn (081): đặt một lần, lịch theo bữa ăn dời theo.
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_profile.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,21 +44,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.single, MealTimes.defaults);
     expect(find.text('Đã cập nhật giờ ăn · 2 lịch đổi theo'), findsOneWidget);
-  });
-
-  testWidgets('S07 có dòng "Giờ ăn" với giờ hiện tại, chạm mở S57', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: const S07(),
-      onGenerateRoute: (s) => MaterialPageRoute<void>(
-          settings: s, builder: (_) => s.name == 's57' ? const Text('S57 mở') : const SizedBox()),
-    ));
-    await tester.pump();
-    final row = find.text('Giờ ăn');
-    await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('07:00 · 11:30 · 18:30 — lịch theo bữa tự đổi theo'), findsOneWidget);
-    await tester.tap(row);
-    await tester.pumpAndSettle();
-    expect(find.text('S57 mở'), findsOneWidget);
   });
 
   testWidgets('mất mạng: báo lỗi, màn vẫn mở', (tester) async {

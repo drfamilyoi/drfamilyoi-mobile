@@ -83,14 +83,12 @@ Widget customerConnectionPage(String? route, Widget child) {
           's18' ||
           's25' => 'Bạn vẫn có thể xem nhắc thuốc và dữ liệu đã có trên máy.',
           's28' ||
-          's29' ||
           's30' => 'Kết nối Internet để gửi câu hỏi mới cho trợ lý.',
           's11' ||
           's12' ||
           's52' ||
           's99' => 'Kết nối Internet để cập nhật nhóm hoặc xử lý lời mời.',
           's31' ||
-          's32' ||
           's55' => 'Kết nối Internet để cập nhật dược sĩ hoặc đặt lịch tư vấn.',
           's03' ||
           's04' ||

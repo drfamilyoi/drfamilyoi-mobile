@@ -866,60 +866,6 @@ class _MicWave extends StatelessWidget {
       );
 }
 
-// 29 · Nói bằng giọng nói (Voice input).
-class S29 extends StatelessWidget {
-  const S29({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final heights = <double>[26, 44, 68, 104, 82, 50, 92, 60, 104, 74, 40, 30];
-    final ramp = [T.greenMid3, T.greenMid2, T.greenMid, T.green];
-    return Screen(
-      masthead: Masthead(kicker: 'GIỌNG NÓI · UC-43', title: 'Nói với trợ lý', back: true, onBack: () => go(context, 's28')),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 110,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                for (var i = 0; i < heights.length; i++)
-                  Container(width: 6, height: heights[i], margin: const EdgeInsets.symmetric(horizontal: 4), decoration: BoxDecoration(color: ramp[i % 4], borderRadius: BorderRadius.circular(3))),
-              ],
-            ),
-          ),
-          const SizedBox(height: 32),
-          Text('"Nhắc tôi uống Metformin lúc 8 giờ tối mỗi ngày"', style: serif(21, weight: FontWeight.w600, height: 1.3)),
-          const SizedBox(height: 16),
-          Text('Đang nghe… Nói tự nhiên, em sẽ tạo lịch nhắc cho bà.', style: serif(13, color: T.n600, height: 1.45)),
-          const SizedBox(height: 40),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            _circle(PhosphorIconsDuotone.x, 52, T.ink, false, () => go(context, 's28')),
-            _circle(PhosphorIconsDuotone.stopCircle, 74, T.red, true, () => go(context, 's28')),
-            _circle(PhosphorIconsDuotone.keyboard, 52, T.ink, false, () => go(context, 's28')),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _circle(dynamic icon, double size, Color color, bool filled, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: filled ? color : null,
-            shape: BoxShape.circle,
-            border: filled ? null : Border.all(color: color, width: 1),
-          ),
-          child: PhosphorIcon(icon, size: size * 0.4, color: filled ? T.ground : color),
-        ),
-      );
-}
-
 /// "Lịch mới: Metformin · 08:00, 20:00 · 1 viên · 30 ngày · Sau ăn" — thẻ UC-41 ở S28.
 String scheduleSummary(Map<String, dynamic> s) {
   final verb = switch (s['op']) { 'update' => 'Sửa lịch', 'delete' => 'Xoá lịch', _ => 'Lịch mới' };

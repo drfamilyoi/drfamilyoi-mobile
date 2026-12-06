@@ -57,7 +57,6 @@ final Map<String, WidgetBuilder> kRoutes = {
   's07': (_) => const TabShell(5),
   's08': (_) => const PersonalProfileEditView(),
   's09': (_) => const HealthProfileView(),
-  's10': (_) => const S10(),
   's11': (_) => const TabShell(4),
   's12': (_) => const S12(),
   's13': (_) => const S13(),
@@ -73,10 +72,8 @@ final Map<String, WidgetBuilder> kRoutes = {
   's26': (_) => const S26(),
   's27': (_) => const S27(),
   's28': (_) => const S28(),
-  's29': (_) => const S29(),
   's30': (_) => const S30(),
   's31': (_) => const TabShell(2),
-  's32': (_) => const S32(),
   // The old S33 mock chat is not a production destination.
   's33': (_) => const Scaffold(
     body: Center(child: Text('Mở cuộc tư vấn từ yêu cầu của bạn.')),
@@ -102,7 +99,6 @@ final Map<String, WidgetBuilder> kRoutes = {
             body: Center(child: Text('Mở cuộc tư vấn từ yêu cầu của bạn.')),
           );
   },
-  's34': (_) => const S34(),
   's35': (_) => const S35(),
   's36': (_) => const S36(),
   's37': (_) => const S37(),

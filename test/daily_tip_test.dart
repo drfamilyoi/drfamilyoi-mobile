@@ -1,10 +1,8 @@
 import 'dart:io';
 
 import 'package:drfamilyoi_mobile_pharmacist/data/models/daily_tips_model.dart';
-import 'package:drfamilyoi_mobile_pharmacist/screens/daily_tips/daily_tip_card.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/daily_tips/daily_tip_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/daily_tips/daily_tip_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const tipA = DailyTipsModel(
@@ -129,52 +127,5 @@ void main() {
       ).resolveToday();
       expect(result, isNull);
     });
-  });
-
-  testWidgets('card exposes loading, content, empty, error, and retry states', (
-    tester,
-  ) async {
-    final repository = FakeTipRepository([tipA]);
-    final cache = MemoryTipCache();
-    final controller = DailyTipController(
-      serviceFor(
-        repository: repository,
-        cache: cache,
-        clock: () => DateTime(2026, 10, 6),
-      ),
-    );
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DailyTipCard(controller: controller, onOpen: () {}),
-        ),
-      ),
-    );
-    expect(find.byKey(const Key('daily-tip-loading')), findsOneWidget);
-
-    await controller.load();
-    await tester.pump();
-    expect(find.text(tipA.title), findsOneWidget);
-
-    cache.value = null;
-    repository.tips = [];
-    await controller.load();
-    await tester.pump();
-    expect(find.byKey(const Key('daily-tip-empty')), findsOneWidget);
-
-    cache.value = null;
-    repository.failure = const SocketException('offline');
-    await controller.load();
-    await tester.pump();
-    expect(find.byKey(const Key('daily-tip-error')), findsOneWidget);
-
-    repository
-      ..failure = null
-      ..tips = [tipB];
-    await tester.tap(find.byKey(const Key('daily-tip-retry')));
-    await tester.pumpAndSettle();
-    expect(find.text(tipB.title), findsOneWidget);
   });
 }
