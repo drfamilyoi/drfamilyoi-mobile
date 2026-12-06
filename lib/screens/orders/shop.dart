@@ -324,6 +324,12 @@ class _CartState extends State<S65Cart> {
   String? _progress;
   bool get _busy => _progress != null || _confirming;
 
+  /// 187: giỏ từ toa thuộc đúng người của toa (máy chủ cũng ép); giỏ thường theo chip đang chọn.
+  String? get _forMember => switch (cart.value.firstOrNull) {
+    CartLine(prescriptionId: _?, :final forMemberId) => forMemberId,
+    _ => _member,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -380,7 +386,7 @@ class _CartState extends State<S65Cart> {
   }
 
   Future<MedicationCheck> _check(List<String> names) =>
-      (widget.check ?? (n, p) => MedicationCheckApi().checkAll(n, patientId: p))(names, _member);
+      (widget.check ?? (n, p) => MedicationCheckApi().checkAll(n, patientId: p))(names, _forMember);
 
   /// AC2: cảnh báo như S23; người dùng quyết định.
   Future<bool> _confirm(MedicationCheck r, {required bool quoted}) async =>
@@ -435,7 +441,7 @@ class _CartState extends State<S65Cart> {
     final quoted = _quotedSubtotal(lines) != null;
     final draft = OrderDraft(
       pickup: _pickup,
-      forMemberId: _member,
+      forMemberId: _forMember,
       deliveryAddress: _pickup ? null : address,
       note: _note.text.trim().isEmpty ? null : _note.text.trim(),
       prescriptionId: prescriptionId,
@@ -611,15 +617,18 @@ class _CartState extends State<S65Cart> {
                       ),
                     const SectionLabel('Người dùng thuốc'),
                     ShellCard(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Chip2('Tôi', selected: _member == null, onTap: () => setState(() => _member = null)),
-                          for (final member in _members)
-                            Chip2(member.name, selected: _member == member.id, onTap: () => setState(() => _member = member.id)),
-                        ],
-                      ),
+                      child: lines.firstOrNull?.prescriptionId != null
+                          ? Text('Theo toa: ${lines.first.forMemberName ?? 'Tôi'}',
+                              key: const ValueKey('s65-rx-member'), style: serif(15, weight: FontWeight.w600))
+                          : Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                Chip2('Tôi', selected: _member == null, onTap: () => setState(() => _member = null)),
+                                for (final member in _members)
+                                  Chip2(member.name, selected: _member == member.id, onTap: () => setState(() => _member = member.id)),
+                              ],
+                            ),
                     ),
                     const SectionLabel('Nhận thuốc'),
                     ShellCard(

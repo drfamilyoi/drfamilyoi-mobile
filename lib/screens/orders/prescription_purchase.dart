@@ -1056,6 +1056,8 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
       prescriptionLine: index,
       unitPriceVnd: line.unitPriceVnd,
       quoteDeliveryFeeVnd: request.quoteDeliveryFeeVnd,
+      forMemberId: request.forMemberId,
+      forMemberName: request.forMemberName,
     );
     if (!added || _cartError != null) {
       setState(() {

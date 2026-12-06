@@ -280,6 +280,7 @@ void main() {
     expect(line.quoteDeliveryFeeVnd, 12000);
     expect(line.packaging, 'Hộp 10 viên');
     expect(cart.acceptsSource(null), isFalse);
+    expect(line.forMemberId, isNull);
   });
   testWidgets(
     'adding from the prescription tab keeps the cart button tappable',
