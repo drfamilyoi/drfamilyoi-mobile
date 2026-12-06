@@ -616,4 +616,45 @@ void main() {
         'Toa này đã có đơn đặt mua. Huỷ đơn ở "Đơn thuốc của tôi" trước.');
     expect(prescriptionCancelError(StateError('x')), 'Chưa huỷ được toa. Vui lòng thử lại.');
   });
+  testWidgets('187: the host sends a prescription for a family member', (tester) async {
+    final api = _PrescriptionApi(reviewed: false);
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: api,
+        members: () async => [(id: 'm1', name: 'Mẹ')],
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => _scanResult('Paracetamol 500mg'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Toa của ai?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('rx-for-m1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+    await tester.pumpAndSettle();
+    expect(api.submitted, isNotNull);
+    expect(api.submittedFor, 'm1');
+  });
+
+  testWidgets("187: no family to buy for, no picker; the request is the sender's own", (tester) async {
+    final api = _PrescriptionApi(reviewed: false);
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: api,
+        members: () async => [],
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => _scanResult('Paracetamol 500mg'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Toa của ai?'), findsNothing);
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+    await tester.pumpAndSettle();
+    expect(api.submitted, isNotNull);
+    expect(api.submittedFor, isNull);
+  });
 }

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../features/family/family_service.dart' show hostMembers;
 import '../../features/orders/cart.dart';
 import '../../features/orders/prescription_purchase.dart';
 import '../../features/orders/prescription_rx.dart';
@@ -271,8 +272,12 @@ class PrescriptionComposePage extends StatefulWidget {
     this.pickImage,
     this.readPrescription,
     this.returnOnSent = false,
+    this.members,
   });
   final PrescriptionPurchaseApi api;
+
+  /// Test truyền vào; app đọc [hostMembers] (rỗng khi không làm chủ nhóm nào).
+  final Future<List<({String id, String name})>> Function()? members;
   final Future<XFile?> Function(ImageSource)? pickImage;
   final Future<OcrResult> Function(File)? readPrescription;
   final bool returnOnSent;
@@ -304,6 +309,17 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   bool _reading = false, _sending = false, _picking = false;
   bool _submitAttempted = false, _checkingSubmission = false;
   int _readVersion = 0;
+
+  List<({String id, String name})> _members = const [];
+  String? _forMember; // 187: null = toa của tôi
+
+  @override
+  void initState() {
+    super.initState();
+    (widget.members ?? hostMembers)().then((m) {
+      if (mounted) setState(() => _members = m);
+    }, onError: (Object _) {});
+  }
 
   bool get _canChangePhoto => !_sending && !_picking && !_checkingSubmission;
   bool get _busy => _reading || !_canChangePhoto;
@@ -501,7 +517,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
       );
       if (!mounted) return;
       _submitAttempted = true;
-      await widget.api.submit(_requestId!, lines);
+      await widget.api.submit(_requestId!, lines, forMemberId: _forMember);
       _deleteTempPhoto(photo);
       _photo = null;
       if (!mounted) return;
@@ -607,6 +623,30 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_members.isNotEmpty) ...[
+              ShellCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Toa của ai?', style: serif(18, weight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Mua hộ người thân: dược sĩ xem hồ sơ sức khoẻ của người đó, thuốc vào lịch uống của họ.',
+                      style: serif(14, color: T.n700),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      Chip2('Tôi', key: const ValueKey('rx-for-me'), selected: _forMember == null,
+                          onTap: _sending ? null : () => setState(() => _forMember = null)),
+                      for (final m in _members)
+                        Chip2(m.name, key: ValueKey('rx-for-${m.id}'), selected: _forMember == m.id,
+                            onTap: _sending ? null : () => setState(() => _forMember = m.id)),
+                    ]),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             ShellCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
