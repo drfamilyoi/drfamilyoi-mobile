@@ -1434,7 +1434,9 @@ class _S13State extends State<S13> {
                         backgroundColor: T.n200,
                       ),
                     ),
-                    Text(initials(name), style: serif(20, weight: FontWeight.w700)),
+                    // 187: ảnh của thành viên (S11/S16 truyền avatarUrl), không có thì chữ cái đầu.
+                    Avatar(initials(name), key: const ValueKey('s13-member-avatar'), size: 50,
+                        url: _member?['avatarUrl'] as String?),
                   ]),
                 ),
                 const SizedBox(width: 14),

@@ -201,4 +201,34 @@ void main() {
     await t.pumpAndSettle();
     expect(api.sent!.deliveryAddress, '1 Lê Duẩn, Phường Sài Gòn, Thành phố Hồ Chí Minh · An · 0912345678');
   });
+  testWidgets('187: a cart from a prescription bought for a member goes to that member', (t) async {
+    final api = _Orders();
+    String? checkedFor = 'unset';
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    cart.clear();
+    addTearDown(cart.clear);
+    cart.add('rx:0', 'Thuốc từ toa', prescriptionId: 'rx', prescriptionLine: 0,
+        forMemberId: 'm1', forMemberName: 'Mẹ');
+    await t.pumpWidget(MaterialApp(
+      routes: {'s66': (_) => const Text('S66 opened')},
+      home: S65Cart(
+        api: api,
+        check: (names, patientId) async {
+          checkedFor = patientId;
+          return const MedicationCheck(risk: 'NONE');
+        },
+        members: () async => [(id: 'm1', name: 'Mẹ'), (id: 'm2', name: 'Bố')],
+        addresses: FakeAddressBook()..items.add(home),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Theo toa: Mẹ'), findsOneWidget);
+    expect(find.text('Bố'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('s65-send')));
+    await t.pumpAndSettle();
+    expect(checkedFor, 'm1');
+    expect(api.sent!.toJson()['forMemberId'], 'm1');
+  });
 }

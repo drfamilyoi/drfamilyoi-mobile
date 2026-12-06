@@ -97,6 +97,9 @@ class Order {
 
   /// 183: trong số đó, bao nhiêu thuốc đã có giờ uống. Null khi DB chưa có 183.
   final int? scheduledPlans;
+
+  /// 187: người đặt không còn quyền quản lý thuốc của người được mua hộ lúc nhận hàng — không thuốc nào vào lịch.
+  final bool skippedMember;
   const Order({
     required this.id,
     required this.code,
@@ -124,6 +127,7 @@ class Order {
     this.history = const [],
     this.addedPlans,
     this.scheduledPlans,
+    this.skippedMember = false,
   });
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -148,6 +152,7 @@ class Order {
     items: [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))],
     addedPlans: (j['addedPlans'] as num?)?.toInt(),
     scheduledPlans: (j['scheduledPlans'] as num?)?.toInt(),
+    skippedMember: j['skippedMember'] == true,
     forMemberId: j['forMemberId'] as String?,
     userName: j['userName'] as String?,
     note: j['note'] as String?,

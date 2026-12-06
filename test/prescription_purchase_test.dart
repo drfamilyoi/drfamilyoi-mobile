@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 class _TestPhoto extends XFile {
   _TestPhoto() : super('assets/images/drug_dictionary_still_life.png');
@@ -39,13 +40,15 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
   final bool reviewed;
   final String? sessionId;
   List<PrescriptionLine>? submitted;
+  String? submittedFor;
 
   @override
   Future<void> upload(String id, Uint8List bytes, String contentType) async {}
 
   @override
-  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+  Future<void> submit(String id, List<PrescriptionLine> lines, {String? forMemberId}) async {
     submitted = lines;
+    submittedFor = forMemberId;
   }
 
   @override
@@ -102,7 +105,7 @@ class _UnconfirmedSubmitApi extends _PrescriptionApi {
   String? storedId;
 
   @override
-  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+  Future<void> submit(String id, List<PrescriptionLine> lines, {String? forMemberId}) async {
     storedId = id;
     throw StateError('Response lost');
   }
@@ -115,6 +118,25 @@ class _UnconfirmedSubmitApi extends _PrescriptionApi {
         status: 'WAITING',
         createdAt: DateTime(2026, 12, 2),
       ),
+  ];
+}
+
+class _CancelApi extends _PrescriptionApi {
+  _CancelApi() : super(reviewed: false);
+  String? cancelledId;
+
+  @override
+  Future<void> cancel(String id) async => cancelledId = id;
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async => [
+    PrescriptionRequest(
+      id: 'prescription',
+      createdAt: DateTime(2026, 12, 6, 9),
+      status: cancelledId == null ? 'WAITING' : 'CANCELLED',
+      forMemberId: 'm1',
+      forMemberName: 'Mẹ',
+    ),
   ];
 }
 
@@ -258,6 +280,7 @@ void main() {
     expect(line.quoteDeliveryFeeVnd, 12000);
     expect(line.packaging, 'Hộp 10 viên');
     expect(cart.acceptsSource(null), isFalse);
+    expect(line.forMemberId, isNull);
   });
   testWidgets(
     'adding from the prescription tab keeps the cart button tappable',
@@ -590,5 +613,90 @@ void main() {
     expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
     // Đã có kết quả: không còn cờ "máy đọc chưa chắc".
     expect(find.byKey(const ValueKey('rx-uncertain')), findsNothing);
+  });
+  test('187: a request carries the member it was bought for and its cancelled state', () {
+    final r = PrescriptionRequest.fromJson({
+      'id': 'r1',
+      'createdAt': '2026-12-06T03:00:00Z',
+      'status': 'CANCELLED',
+      'forMemberId': 'm1',
+      'forMemberName': 'Mẹ',
+    });
+    expect(r.forMemberId, 'm1');
+    expect(r.forMemberName, 'Mẹ');
+    expect(r.cancelled, isTrue);
+    expect(r.settled, isTrue);
+    expect(r.statusLabel, 'Đã huỷ');
+    expect(PrescriptionRequest.fromJson({'id': 'r2', 'createdAt': '2026-12-06T03:00:00Z', 'status': 'WAITING'}).settled,
+        isFalse);
+  });
+
+  test('187: cancelling a prescription that already has an order explains why', () {
+    expect(prescriptionCancelError(PostgrestException(message: 'conflict: an order was placed from this prescription')),
+        'Toa này đã có đơn đặt mua. Huỷ đơn ở "Đơn thuốc của tôi" trước.');
+    expect(prescriptionCancelError(StateError('x')), 'Chưa huỷ được toa. Vui lòng thử lại.');
+  });
+  testWidgets('187: the host sends a prescription for a family member', (tester) async {
+    final api = _PrescriptionApi(reviewed: false);
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: api,
+        members: () async => [(id: 'm1', name: 'Mẹ')],
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => _scanResult('Paracetamol 500mg'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Toa của ai?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('rx-for-m1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+    await tester.pumpAndSettle();
+    expect(api.submitted, isNotNull);
+    expect(api.submittedFor, 'm1');
+  });
+
+  testWidgets("187: no family to buy for, no picker; the request is the sender's own", (tester) async {
+    final api = _PrescriptionApi(reviewed: false);
+    await tester.pumpWidget(MaterialApp(
+      home: PrescriptionComposePage(
+        api: api,
+        members: () async => [],
+        pickImage: (_) async => _TestPhoto(),
+        readPrescription: (_) async => _scanResult('Paracetamol 500mg'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Toa của ai?'), findsNothing);
+    await tester.tap(find.text('Chọn từ thư viện'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi dược sĩ miễn phí'));
+    await tester.pumpAndSettle();
+    expect(api.submitted, isNotNull);
+    expect(api.submittedFor, isNull);
+  });
+  testWidgets('187: the user cancels a prescription; it shows who it was for', (tester) async {
+    final api = _CancelApi();
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      home: PrescriptionRequestsPage(api: api),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chờ dược sĩ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mua hộ: Mẹ'), findsOneWidget);
+
+    final cancel = find.byKey(const ValueKey('rx-cancel'));
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rx-cancel-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.cancelledId, 'prescription');
+    expect(find.text('Đã huỷ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-cancel')), findsNothing);
   });
 }

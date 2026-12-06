@@ -262,6 +262,9 @@ void main() {
         'Đã thêm thuốc vào lịch uống của Bà Lan.');
     // DB trước 183: không có scheduledPlans.
     expect(receivedToast(o({'addedPlans': 1})), 'Đã thêm thuốc vào danh sách thuốc.');
+    // 187: chủ nhóm mất quyền sửa thuốc của người được mua hộ trước khi nhận hàng.
+    expect(receivedToast(o({'addedPlans': 0, 'scheduledPlans': 0, 'skippedMember': true, 'forMemberName': 'Bà Lan'})),
+        'Đã nhận hàng. Bạn không còn quyền quản lý thuốc của Bà Lan nên thuốc chưa được thêm vào lịch của họ.');
   });
 
   testWidgets('AC3: a paid order has no cancel, only Khiếu nại', (t) async {

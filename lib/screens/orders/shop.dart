@@ -5,7 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../features/ai/medication_check.dart';
 import '../../features/family/family_service.dart'
-    show loadFamilyContext, loadMyFamily;
+    show hostMembers;
 import '../../features/orders/cart.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/product_images.dart';
@@ -299,12 +299,6 @@ class _PrescriptionPurchaseButton extends StatelessWidget {
 
 typedef CartMember = ({String id, String name});
 
-/// Mua hộ chỉ được cho thành viên trong nhóm mình làm chủ (order_create kiểm family_relationships.caregiver_id).
-Future<List<CartMember>> _hostMembers() async {
-  final group = await loadFamilyContext();
-  if (group == null || !group.isHost) return const [];
-  return [for (final m in await loadMyFamily()) (id: m.$2.id, name: m.$2.fullName)];
-}
 
 class S65Cart extends StatefulWidget {
   final OrderApi? api;
@@ -330,10 +324,16 @@ class _CartState extends State<S65Cart> {
   String? _progress;
   bool get _busy => _progress != null || _confirming;
 
+  /// 187: giỏ từ toa thuộc đúng người của toa (máy chủ cũng ép); giỏ thường theo chip đang chọn.
+  String? get _forMember => switch (cart.value.firstOrNull) {
+    CartLine(prescriptionId: _?, :final forMemberId) => forMemberId,
+    _ => _member,
+  };
+
   @override
   void initState() {
     super.initState();
-    (widget.members ?? _hostMembers)().then((m) {
+    (widget.members ?? hostMembers)().then((m) {
       if (mounted) setState(() => _members = m);
     }, onError: (_) {});
     _loadAddress();
@@ -386,7 +386,7 @@ class _CartState extends State<S65Cart> {
   }
 
   Future<MedicationCheck> _check(List<String> names) =>
-      (widget.check ?? (n, p) => MedicationCheckApi().checkAll(n, patientId: p))(names, _member);
+      (widget.check ?? (n, p) => MedicationCheckApi().checkAll(n, patientId: p))(names, _forMember);
 
   /// AC2: cảnh báo như S23; người dùng quyết định.
   Future<bool> _confirm(MedicationCheck r, {required bool quoted}) async =>
@@ -441,7 +441,7 @@ class _CartState extends State<S65Cart> {
     final quoted = _quotedSubtotal(lines) != null;
     final draft = OrderDraft(
       pickup: _pickup,
-      forMemberId: _member,
+      forMemberId: _forMember,
       deliveryAddress: _pickup ? null : address,
       note: _note.text.trim().isEmpty ? null : _note.text.trim(),
       prescriptionId: prescriptionId,
@@ -617,15 +617,18 @@ class _CartState extends State<S65Cart> {
                       ),
                     const SectionLabel('Người dùng thuốc'),
                     ShellCard(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Chip2('Tôi', selected: _member == null, onTap: () => setState(() => _member = null)),
-                          for (final member in _members)
-                            Chip2(member.name, selected: _member == member.id, onTap: () => setState(() => _member = member.id)),
-                        ],
-                      ),
+                      child: lines.firstOrNull?.prescriptionId != null
+                          ? Text('Theo toa: ${lines.first.forMemberName ?? 'Tôi'}',
+                              key: const ValueKey('s65-rx-member'), style: serif(15, weight: FontWeight.w600))
+                          : Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                Chip2('Tôi', selected: _member == null, onTap: () => setState(() => _member = null)),
+                                for (final member in _members)
+                                  Chip2(member.name, selected: _member == member.id, onTap: () => setState(() => _member = member.id)),
+                              ],
+                            ),
                     ),
                     const SectionLabel('Nhận thuốc'),
                     ShellCard(
