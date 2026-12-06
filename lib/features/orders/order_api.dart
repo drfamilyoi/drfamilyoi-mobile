@@ -214,7 +214,7 @@ class OrderDraft {
   };
 }
 
-typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available, Rx? rx, String? rxReason});
+typedef OrderPriceLine = ({String id, int? unitPriceVnd, bool available});
 
 /// DFOI-498: phí giao hàng 0–100.000₫ — cùng luật với ràng buộc của migration 179.
 const maxDeliveryFeeVnd = 100000;
@@ -369,8 +369,6 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPri
               if (l.available) 'unitPriceVnd': l.unitPriceVnd,
               'available': l.available,
               'packaging': ?packaging[l.id],
-              'rx': ?l.rx?.toJson(),
-              'rxReason': ?l.rxReason,
             },
         ],
         'deliveryFeeVnd': deliveryFeeVnd,

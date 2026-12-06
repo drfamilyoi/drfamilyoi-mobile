@@ -700,66 +700,23 @@ void main() {
     expect(find.text('Không bán'), findsOneWidget);
   });
 
-  testWidgets('DFOI-497: a changed dosage needs a reason and is sent with it', (t) async {
-    // packaging preset so the unit dropdown is already valid; the test is about the reason.
+  testWidgets('183: the review shows the dosage read-only', (t) async {
     final api = await pumpReview(t, const [
       PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp',
           rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7)),
     ]);
+    expect(find.text('7 ngày'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-edit-0')), findsNothing);
+    expect(find.byKey(const ValueKey('rx-locked-0')), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('rx-counter-address')), '12 Nguyễn Trãi');
-    await t.ensureVisible(find.byKey(const ValueKey('rx-edit-0')));
-    await t.tap(find.byKey(const ValueKey('rx-edit-0')));
-    await t.pumpAndSettle();
-    expect(find.textContaining('Liều phải khớp với ảnh toa'), findsOneWidget);
-    await t.enterText(find.byKey(const ValueKey('rx-review-0-days')), '5');
-    await t.pumpAndSettle();
     await send(t);
-    expect(find.text('Nhập lý do chỉnh liều.'), findsOneWidget);
-    await t.enterText(find.byKey(const ValueKey('rx-reason-0')), 'Toa ghi 5 ngày');
-    await send(t);
-    expect(find.textContaining('Đã chỉnh liều: Toa ghi 5 ngày'), findsOneWidget);
+    expect(find.textContaining('Đã chỉnh liều'), findsNothing);
     await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
     await t.pumpAndSettle();
-    expect(api.submittedLines.single.rx, const Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 5));
-    expect(api.submittedLines.single.rxReason, 'Toa ghi 5 ngày');
+    expect(api.submittedLines.single.classification, 'ETC');
   });
 
-  testWidgets('DFOI-497: an untouched dosage is not sent', (t) async {
-    final api = await pumpReview(t, const [
-      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp', rx: Rx(days: 7)),
-    ]);
-    await t.enterText(find.byKey(const ValueKey('rx-counter-address')), '12 Nguyễn Trãi');
-    await t.tap(find.byKey(const ValueKey('rx-edit-0')));
-    await t.pumpAndSettle();
-    await send(t);
-    await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
-    await t.pumpAndSettle();
-    expect(api.submittedLines.single.rx, isNull);
-    expect(api.submittedLines.single.rxReason, isNull);
-  });
-
-  testWidgets('DFOI-497: p60 adds a dosage to a cart item, no reason needed', (t) async {
-    final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
-      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true}]}));
-    GoogleFonts.config.allowRuntimeFetching = false;
-    t.view.physicalSize = const Size(800, 2400);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
-    await t.pumpAndSettle();
-    await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
-    await t.tap(find.byKey(const ValueKey('p60-rx-edit-i1')));
-    await t.pumpAndSettle();
-    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-dose')), '1');
-    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-dose-unit')), 'viên');
-    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-times')), '3');
-    await t.tap(find.byKey(const ValueKey('p60-submit')));
-    await t.pumpAndSettle();
-    expect(api.lastLines.single.rx, const Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3));
-    expect(api.lastLines.single.rxReason, '');
-  });
-
-  testWidgets('DFOI-497: p60 needs a reason to change an existing dosage', (t) async {
+  testWidgets('183: p60 shows the prescription dosage read-only and prices without it', (t) async {
     final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
       'items': [{'id': 'i1', 'name': 'Amoxicillin', 'quantity': 1, 'available': true, 'prescriptionLine': 0,
                  'packaging': 'Hộp', 'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 7}}]}));
@@ -770,18 +727,24 @@ void main() {
     await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
     await t.pumpAndSettle();
     expect(find.text('7 ngày'), findsOneWidget);
+    expect(find.byKey(const ValueKey('p60-rx-edit-i1')), findsNothing);
+    expect(find.textContaining('Liều theo toa, không chỉnh được'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('p60-price-i1')), '50000');
-    await t.tap(find.byKey(const ValueKey('p60-rx-edit-i1')));
-    await t.pumpAndSettle();
-    await t.enterText(find.byKey(const ValueKey('p60-rx-i1-days')), '5');
     await t.tap(find.byKey(const ValueKey('p60-submit')));
     await t.pumpAndSettle();
-    expect(find.text('Nhập lý do chỉnh liều.'), findsOneWidget);
-    expect(api.calls, isEmpty);
-    await t.enterText(find.byKey(const ValueKey('p60-rx-reason-i1')), 'Toa ghi 5 ngày');
-    await t.tap(find.byKey(const ValueKey('p60-submit')));
+    expect(api.lastLines.single.unitPriceVnd, 50000);
+  });
+
+  testWidgets('183: p60 offers no dosage entry for a cart item', (t) async {
+    final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
+      'items': [{'id': 'i1', 'name': 'Paracetamol 500mg', 'quantity': 2, 'available': true}]}));
+    GoogleFonts.config.allowRuntimeFetching = false;
+    t.view.physicalSize = const Size(800, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: P60PriceOrder(order: api.current, api: api)));
     await t.pumpAndSettle();
-    expect(api.lastLines.single.rx?.days, 5);
-    expect(api.lastLines.single.rxReason, 'Toa ghi 5 ngày');
+    expect(find.text('Thêm liều dùng'), findsNothing);
+    expect(find.byKey(const ValueKey('p60-rx-edit-i1')), findsNothing);
   });
 }

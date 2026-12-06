@@ -83,8 +83,6 @@ typedef PrescriptionReviewLine = ({
   String classification,
   String? packaging,
   int? unitPriceVnd,
-  Rx? rx,
-  String? rxReason,
 });
 
 class PrescriptionRequest {
@@ -331,8 +329,6 @@ class PrescriptionPurchaseApi {
               'classification': line.classification,
               'packaging': ?line.packaging,
               'unitPriceVnd': ?line.unitPriceVnd,
-              'rx': ?line.rx?.toJson(),
-              'rxReason': ?line.rxReason,
             },
         ],
         'p_delivery_fee_vnd': deliveryFeeVnd,

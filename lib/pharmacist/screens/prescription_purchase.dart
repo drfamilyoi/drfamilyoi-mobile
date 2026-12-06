@@ -53,17 +53,6 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
   late final _packaging = [
     for (final line in widget.request.lines) line.packaging,
   ];
-  // DFOI-497: chỉnh liều từng dòng.
-  late final _rx = [
-    for (final line in widget.request.lines) RxControllers(line.rx ?? const Rx()),
-  ];
-  late final _rxReasons = [
-    for (final _ in widget.request.lines) TextEditingController(),
-  ];
-  final _rxOpen = <int>{};
-
-  bool _rxChanged(int index) =>
-      _rx[index].value != (widget.request.lines[index].rx ?? const Rx());
   String get _initialAddress =>
       widget.request.counterAddress ?? widget.request.pharmacy?.address ?? '';
   bool _busy = false;
@@ -82,8 +71,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               final (index, line) = entry;
               return _decisions[index] != line.classification ||
                   _packaging[index] != line.packaging ||
-                  _prices[index].text != (line.unitPriceVnd?.toString() ?? '') ||
-                  _rxChanged(index);
+                  _prices[index].text != (line.unitPriceVnd?.toString() ?? '');
             }));
   }
 
@@ -121,8 +109,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               'OTC' => '${vnd(line.unitPriceVnd!)}/${line.packaging!.toLowerCase()}',
               'ETC' => 'Mua tại quầy, ${line.packaging}',
               _ => 'Không bán',
-            }}'
-            '${line.rx == null ? '' : '\nĐã chỉnh liều: ${line.rxReason}'}',
+            }}',
       if (_hasOnlineLines) 'Phí giao hàng: ${vnd(fee)}',
       if (_hasCounterLines) 'Địa chỉ nhà thuốc: ${_counterAddress.text.trim()}',
       if (_note.text.trim().isNotEmpty) 'Lời nhắn: ${_note.text.trim()}',
@@ -151,12 +138,6 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     for (final controller in _prices) {
       controller.dispose();
     }
-    for (final controller in _rx) {
-      controller.dispose();
-    }
-    for (final controller in _rxReasons) {
-      controller.dispose();
-    }
     super.dispose();
   }
 
@@ -178,16 +159,6 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
         return;
       }
     }
-    if (!release) {
-      final rxProblem = [
-        for (final index in _rxOpen)
-          if (_rxChanged(index)) _rx[index].error,
-      ].nonNulls.firstOrNull;
-      if (rxProblem != null) {
-        setState(() => _error = rxProblem);
-        return;
-      }
-    }
     final fee = !release && _hasOnlineLines
         ? int.parse(_deliveryFee.text.trim())
         : 0;
@@ -200,8 +171,6 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             unitPriceVnd: decision == 'OTC'
                 ? int.parse(_prices[index].text.trim())
                 : null,
-            rx: _rxChanged(index) ? _rx[index].value : null,
-            rxReason: _rxChanged(index) ? _rxReasons[index].text.trim() : null,
           ),
     ];
     if (!release) {
@@ -629,7 +598,15 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             RxFacts(rx, original: line.rxOriginal, reason: line.rxReason)
           else if (line.details case final details? when details.trim().isNotEmpty)
             Text(details, style: serif(14, color: T.n700)),
-          if (_editable) _rxEditor(index),
+          if (_editable)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Liều theo toa, không chỉnh được. Toa sai hoặc không rõ: chọn "Không bán" và ghi lý do vào lời nhắn.',
+                key: ValueKey('rx-locked-$index'),
+                style: serif(13, color: T.n700),
+              ),
+            ),
           const SizedBox(height: 8),
           if (!_editable)
             Align(
@@ -693,48 +670,6 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
           ],
         ],
       ),
-    );
-  }
-
-  /// DFOI-497 AC3: liều phải khớp toa gốc (ảnh ở đầu màn); toa sai thì "Không bán" + lời nhắn.
-  Widget _rxEditor(int index) {
-    if (!_rxOpen.contains(index)) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: ValueKey('rx-edit-$index'),
-          onPressed: _busy ? null : () => setState(() => _rxOpen.add(index)),
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Chỉnh liều'),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 8),
-        Text(
-          'Liều phải khớp với ảnh toa ở trên. Toa sai hoặc không rõ: không sửa liều, '
-          'chọn "Không bán" và ghi lý do vào lời nhắn.',
-          style: serif(13, color: T.n700),
-        ),
-        const SizedBox(height: 8),
-        RxFieldsEditor(rx: _rx[index], keyPrefix: 'rx-review-$index', enabled: !_busy),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: ValueKey('rx-reason-$index'),
-          controller: _rxReasons[index],
-          enabled: !_busy,
-          maxLength: 300,
-          minLines: 1,
-          maxLines: 3,
-          onChanged: _draftChanged,
-          validator: (value) => _rxChanged(index) && (value ?? '').trim().isEmpty
-              ? 'Nhập lý do chỉnh liều.'
-              : null,
-          decoration: const InputDecoration(labelText: 'Lý do chỉnh liều'),
-        ),
-      ],
     );
   }
 }

@@ -156,14 +156,14 @@ void main() {
       identity: () => const ConsultationIdentity('ph', 'tok'),
     );
     await api.price('o1', [
-      (id: 'i1', unitPriceVnd: 50000, available: true, rx: const Rx(dose: 1, doseUnit: 'viên', days: 5), rxReason: 'Uống no'),
-      (id: 'i2', unitPriceVnd: null, available: false, rx: null, rxReason: null),
+      (id: 'i1', unitPriceVnd: 50000, available: true),
+      (id: 'i2', unitPriceVnd: null, available: false),
     ], 10000);
     expect(sent.url.path, '/api/v1/orders/o1/price');
+    // 183: liều khoá theo toa — lên đơn không bao giờ gửi rx.
     expect(jsonDecode(sent.body), {
       'items': [
-        {'id': 'i1', 'unitPriceVnd': 50000, 'available': true,
-         'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 5}, 'rxReason': 'Uống no'},
+        {'id': 'i1', 'unitPriceVnd': 50000, 'available': true},
         {'id': 'i2', 'available': false},
       ],
       'deliveryFeeVnd': 10000,
