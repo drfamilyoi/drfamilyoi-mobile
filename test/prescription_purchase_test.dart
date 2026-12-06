@@ -121,6 +121,25 @@ class _UnconfirmedSubmitApi extends _PrescriptionApi {
   ];
 }
 
+class _CancelApi extends _PrescriptionApi {
+  _CancelApi() : super(reviewed: false);
+  String? cancelledId;
+
+  @override
+  Future<void> cancel(String id) async => cancelledId = id;
+
+  @override
+  Future<List<PrescriptionRequest>> list({required bool queue}) async => [
+    PrescriptionRequest(
+      id: 'prescription',
+      createdAt: DateTime(2026, 12, 6, 9),
+      status: cancelledId == null ? 'WAITING' : 'CANCELLED',
+      forMemberId: 'm1',
+      forMemberName: 'Mẹ',
+    ),
+  ];
+}
+
 OcrResult _scanResult(String name) => OcrResult(
   drugs: [
     OcrDrug(
@@ -656,5 +675,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.submitted, isNotNull);
     expect(api.submittedFor, isNull);
+  });
+  testWidgets('187: the user cancels a prescription; it shows who it was for', (tester) async {
+    final api = _CancelApi();
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      home: PrescriptionRequestsPage(api: api),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chờ dược sĩ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mua hộ: Mẹ'), findsOneWidget);
+
+    final cancel = find.byKey(const ValueKey('rx-cancel'));
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rx-cancel-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.cancelledId, 'prescription');
+    expect(find.text('Đã huỷ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-cancel')), findsNothing);
   });
 }

@@ -67,7 +67,7 @@ class _PrescriptionRequestsPageState extends State<PrescriptionRequestsPage> {
       prescriptionPurchaseResultPushes.addListener(_refreshOnResult);
       _life = AppLifecycleListener(onResume: _refreshQuietly);
       _poll = Timer.periodic(resultPollInterval, (_) async {
-        final waiting = await _requests.then((all) => all.any((r) => !r.reviewed), onError: (_) => false);
+        final waiting = await _requests.then((all) => all.any((r) => !r.settled), onError: (_) => false);
         if (waiting) _refreshQuietly();
       });
     }
@@ -1009,7 +1009,7 @@ class _PrescriptionResult extends StatefulWidget {
 class _PrescriptionResultState extends State<_PrescriptionResult> {
   late var request = widget.request;
   PrescriptionPurchaseApi get api => widget.api;
-  bool _openingChat = false;
+  bool _openingChat = false, _cancelling = false;
   String? _cartError;
 
   // DFOI-488: same as the list page — reload on resume, and every 10 s until the pharmacist answers.
@@ -1021,9 +1021,9 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     super.initState();
     prescriptionPurchaseResultPushes.addListener(_onResult);
     _life = AppLifecycleListener(onResume: () => _reload(quiet: true));
-    if (!request.reviewed) {
+    if (!request.settled) {
       _poll = Timer.periodic(resultPollInterval, (t) {
-        request.reviewed ? t.cancel() : _reload(quiet: true);
+        request.settled ? t.cancel() : _reload(quiet: true);
       });
     }
   }
@@ -1155,6 +1155,33 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     }
   }
 
+  Future<void> _cancel() async {
+    final ok = await showClinicalConfirmation(
+      context,
+      const ClinicalConfirmation(
+        title: 'Huỷ toa này?',
+        message: 'Dược sĩ sẽ không xem toa này nữa và trò chuyện về toa sẽ đóng. Bạn có thể gửi lại toa sau.',
+        confirmLabel: 'Huỷ toa',
+        cancelLabel: 'Giữ toa',
+        destructive: true,
+        confirmKey: ValueKey('rx-cancel-confirm'),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      await api.cancel(request.id);
+      if (cart.value.firstOrNull?.prescriptionId == request.id) cart.clear();
+      if (!mounted) return;
+      toast('Đã huỷ toa.');
+      await _reload();
+    } catch (e) {
+      if (mounted) toast(prescriptionCancelError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
   Widget _counterLocation() => ShellCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1192,6 +1219,8 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
           DateFormat('dd/MM/yyyy HH:mm').format(request.createdAt),
           style: serif(14, color: T.n700),
         ),
+        if (request.forMemberName case final member?)
+          Text('Mua hộ: $member', style: serif(14, weight: FontWeight.w600)),
         if (!widget.embedded && request.sessionId != null) ...[
           const SizedBox(height: 12),
           PrimaryButton(
@@ -1298,6 +1327,17 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
               _counterLocation(),
             ],
           ],
+        ],
+        if (!request.cancelled) ...[
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('rx-cancel'),
+              onPressed: _cancelling ? null : _cancel,
+              child: Text('Huỷ toa', style: serif(15, weight: FontWeight.w600, color: T.red)),
+            ),
+          ),
         ],
       ],
     );
