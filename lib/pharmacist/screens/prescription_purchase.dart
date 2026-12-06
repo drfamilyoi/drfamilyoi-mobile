@@ -34,9 +34,10 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     for (final line in widget.request.lines) line.classification,
   ];
   bool get _editable =>
-      !widget.request.reviewed ||
-      (widget.request.quoteDeliveryFeeVnd == null &&
-          widget.request.lines.any((line) => line.classification != 'ETC'));
+      !widget.request.cancelled &&
+      (!widget.request.reviewed ||
+          (widget.request.quoteDeliveryFeeVnd == null &&
+              widget.request.lines.any((line) => line.classification != 'ETC')));
   final _form = GlobalKey<FormState>();
   bool get _hasCounterLines => _decisions.contains('ETC');
   bool get _hasOnlineLines => _decisions.contains('OTC');
@@ -331,7 +332,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
                         (request.quoteDeliveryFeeVnd != null &&
                             _hasOnlineLines))
                       _responseSection(request),
-                    if (!request.reviewed)
+                    if (!request.reviewed && !request.cancelled)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton(
@@ -439,6 +440,10 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             'Gửi lúc ${DateFormat('HH:mm, dd/MM/yyyy').format(request.createdAt)}',
             style: serif(14, color: T.n700),
           ),
+          if (request.forMemberName case final member?) ...[
+            const SizedBox(height: 4),
+            Text('Người dùng thuốc: $member (mua hộ)', style: serif(14, weight: FontWeight.w600)),
+          ],
           if (count > 0) ...[
             const SizedBox(height: 6),
             Text(

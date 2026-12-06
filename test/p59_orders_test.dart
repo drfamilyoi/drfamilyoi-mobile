@@ -784,4 +784,22 @@ void main() {
     expect(find.text('Thêm liều dùng'), findsNothing);
     expect(find.byKey(const ValueKey('p60-rx-edit-i1')), findsNothing);
   });
+  testWidgets('187: the pharmacist sees who the medicine is for; a cancelled request is read-only', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(body: PrescriptionReviewDetail(
+        request: PrescriptionRequest(
+          id: 'cancelled', status: 'CANCELLED', createdAt: DateTime(2026, 12, 6),
+          forMemberName: 'Mẹ',
+          lines: const [PrescriptionLine(name: 'Paracetamol 500mg')],
+        ),
+        api: _FakePrescriptionInbox(),
+      )),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Người dùng thuốc: Mẹ (mua hộ)'), findsOneWidget);
+    expect(find.text('Đã huỷ'), findsOneWidget);
+    expect(find.text('Trả toa về hàng đợi'), findsNothing);
+    expect(find.text('Gửi kết quả'), findsNothing);
+  });
 }
