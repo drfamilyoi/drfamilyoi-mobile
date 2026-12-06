@@ -194,7 +194,8 @@ class OcrDraft {
 
   /// Lưu như S19 lưu thuốc mới theo bữa: báo thức sớm tắt, chuông offline bật, số còn lại đủ cả liệu trình.
   /// Returns the saved plan ([asPlan]) so S22 can reopen it on S19 for editing.
-  Future<Map<String, dynamic>> save(MealTimes t) async {
+  /// [patientId]: thành viên khi chủ nhóm quét đơn hộ; null = của chính mình. Chuông chỉ hẹn trên máy người uống.
+  Future<Map<String, dynamic>> save(MealTimes t, {String? patientId}) async {
     final s = slots(t);
     final row = await MedicationTasks.saveMedication(
       name: name,
@@ -211,6 +212,7 @@ class OcrDraft {
       mealOffsetMinutes: mealOffsetFor(mealTiming),
       slotMeals: s.meals,
       stockQuantity: quantity != null && !longTerm ? quantity : null,
+      patientId: patientId,
     );
     return asPlan('${row['id']}', t);
   }

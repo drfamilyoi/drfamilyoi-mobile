@@ -61,7 +61,7 @@ void main() {
               );
             }
             if (settings.name == 's22') {
-              reviewed.add((settings.arguments! as OcrResult).rawText);
+              reviewed.add((settings.arguments! as RxScanResult).result.rawText);
             }
             return Scaffold(body: Text('route ${settings.name}'));
           },
