@@ -5,7 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../features/ai/medication_check.dart';
 import '../../features/family/family_service.dart'
-    show loadFamilyContext, loadMyFamily;
+    show hostMembers;
 import '../../features/orders/cart.dart';
 import '../../features/orders/order_api.dart';
 import '../../features/orders/product_images.dart';
@@ -299,12 +299,6 @@ class _PrescriptionPurchaseButton extends StatelessWidget {
 
 typedef CartMember = ({String id, String name});
 
-/// Mua hộ chỉ được cho thành viên trong nhóm mình làm chủ (order_create kiểm family_relationships.caregiver_id).
-Future<List<CartMember>> _hostMembers() async {
-  final group = await loadFamilyContext();
-  if (group == null || !group.isHost) return const [];
-  return [for (final m in await loadMyFamily()) (id: m.$2.id, name: m.$2.fullName)];
-}
 
 class S65Cart extends StatefulWidget {
   final OrderApi? api;
@@ -333,7 +327,7 @@ class _CartState extends State<S65Cart> {
   @override
   void initState() {
     super.initState();
-    (widget.members ?? _hostMembers)().then((m) {
+    (widget.members ?? hostMembers)().then((m) {
       if (mounted) setState(() => _members = m);
     }, onError: (_) {});
     _loadAddress();

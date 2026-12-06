@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 class _TestPhoto extends XFile {
   _TestPhoto() : super('assets/images/drug_dictionary_still_life.png');
@@ -39,13 +40,15 @@ class _PrescriptionApi extends PrescriptionPurchaseApi {
   final bool reviewed;
   final String? sessionId;
   List<PrescriptionLine>? submitted;
+  String? submittedFor;
 
   @override
   Future<void> upload(String id, Uint8List bytes, String contentType) async {}
 
   @override
-  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+  Future<void> submit(String id, List<PrescriptionLine> lines, {String? forMemberId}) async {
     submitted = lines;
+    submittedFor = forMemberId;
   }
 
   @override
@@ -102,7 +105,7 @@ class _UnconfirmedSubmitApi extends _PrescriptionApi {
   String? storedId;
 
   @override
-  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+  Future<void> submit(String id, List<PrescriptionLine> lines, {String? forMemberId}) async {
     storedId = id;
     throw StateError('Response lost');
   }
@@ -590,5 +593,27 @@ void main() {
     expect(find.text('Lý do: Toa ghi 5 ngày'), findsOneWidget);
     // Đã có kết quả: không còn cờ "máy đọc chưa chắc".
     expect(find.byKey(const ValueKey('rx-uncertain')), findsNothing);
+  });
+  test('187: a request carries the member it was bought for and its cancelled state', () {
+    final r = PrescriptionRequest.fromJson({
+      'id': 'r1',
+      'createdAt': '2026-12-06T03:00:00Z',
+      'status': 'CANCELLED',
+      'forMemberId': 'm1',
+      'forMemberName': 'Mẹ',
+    });
+    expect(r.forMemberId, 'm1');
+    expect(r.forMemberName, 'Mẹ');
+    expect(r.cancelled, isTrue);
+    expect(r.settled, isTrue);
+    expect(r.statusLabel, 'Đã huỷ');
+    expect(PrescriptionRequest.fromJson({'id': 'r2', 'createdAt': '2026-12-06T03:00:00Z', 'status': 'WAITING'}).settled,
+        isFalse);
+  });
+
+  test('187: cancelling a prescription that already has an order explains why', () {
+    expect(prescriptionCancelError(PostgrestException(message: 'conflict: an order was placed from this prescription')),
+        'Toa này đã có đơn đặt mua. Huỷ đơn ở "Đơn thuốc của tôi" trước.');
+    expect(prescriptionCancelError(StateError('x')), 'Chưa huỷ được toa. Vui lòng thử lại.');
   });
 }

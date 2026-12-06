@@ -6,6 +6,9 @@ class CartLine {
   final String drugId, name;
   final int quantity;
   final String? imageUrl, packaging, dosageForm, prescriptionId;
+
+  /// 187: người dùng thuốc của toa (dòng từ toa mua hộ); null = người đặt.
+  final String? forMemberId, forMemberName;
   final int? prescriptionLine, unitPriceVnd, quoteDeliveryFeeVnd;
   const CartLine(
     this.drugId,
@@ -18,6 +21,8 @@ class CartLine {
     this.prescriptionLine,
     this.unitPriceVnd,
     this.quoteDeliveryFeeVnd,
+    this.forMemberId,
+    this.forMemberName,
   });
 
   CartLine withQuantity(
@@ -38,6 +43,8 @@ class CartLine {
     prescriptionLine: prescriptionLine,
     unitPriceVnd: unitPriceVnd ?? this.unitPriceVnd,
     quoteDeliveryFeeVnd: quoteDeliveryFeeVnd ?? this.quoteDeliveryFeeVnd,
+    forMemberId: forMemberId,
+    forMemberName: forMemberName,
   );
 }
 
@@ -68,6 +75,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
     int? prescriptionLine,
     int? unitPriceVnd,
     int? quoteDeliveryFeeVnd,
+    String? forMemberId,
+    String? forMemberName,
   }) {
     if (!acceptsSource(prescriptionId)) return false;
     final i = value.indexWhere((l) => l.drugId == drugId);
@@ -98,6 +107,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
         prescriptionLine: prescriptionLine,
         unitPriceVnd: unitPriceVnd,
         quoteDeliveryFeeVnd: quoteDeliveryFeeVnd,
+        forMemberId: forMemberId,
+        forMemberName: forMemberName,
       ),
     ];
     return true;

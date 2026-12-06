@@ -576,3 +576,11 @@ Future<void> disbandFamilyGroup(String groupId) async {
   ensureFamilyAccount(account);
   _membershipChanged();
 }
+
+/// Người được mua hộ: chỉ thành viên nhóm mình làm chủ (order_create / prescription_purchase_submit kiểm
+/// family_relationships.caregiver_id).
+Future<List<({String id, String name})>> hostMembers() async {
+  final group = await loadFamilyContext();
+  if (group == null || !group.isHost) return const [];
+  return [for (final m in await loadMyFamily()) (id: m.$2.id, name: m.$2.fullName)];
+}
