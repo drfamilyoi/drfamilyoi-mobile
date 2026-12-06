@@ -1,4 +1,4 @@
-// Nút nổi kiểu AssistiveTouch của iOS (bật ở S44 → Ứng dụng): kéo đi đâu cũng được, thả ra thì
+// Nút nổi kiểu AssistiveTouch của iOS (mặc định bật; tắt ở S44 → Ứng dụng): kéo đi đâu cũng được, thả ra thì
 // dạt về mép gần nhất, chạm thì mở Trợ lý với cuộc trò chuyện mới. Chỉ hiện khi đang ở app
 // người dùng — ẩn ở cửa đăng nhập, chế độ dược sĩ, và khi sheet/dialog đang mở.
 import 'package:flutter/material.dart';
@@ -10,7 +10,8 @@ import '../../prototype/design.dart' show T;
 import '../../prototype_v2/today.dart' show showAssistant;
 import 'ai_chat_controller.dart' show aiChat;
 
-final assistiveTouch = ValueNotifier<bool>(false);
+// Mặc định bật (Khoa 06/12/2026); ai đã tắt ở S44 thì khoá đã lưu giữ lựa chọn đó.
+final assistiveTouch = ValueNotifier<bool>(true);
 const _prefKey = 'assistive_touch_v1';
 
 Future<void> setAssistiveTouch(bool on) async {
@@ -39,7 +40,7 @@ class _AssistiveTouchLayerState extends State<AssistiveTouchLayer> {
     assistiveTouch.addListener(_refresh);
     rootRouteObserver.addListener(_refresh);
     SharedPreferences.getInstance().then((p) {
-      assistiveTouch.value = p.getBool(_prefKey) ?? false;
+      assistiveTouch.value = p.getBool(_prefKey) ?? true;
     }, onError: (Object _) {});
   }
 
