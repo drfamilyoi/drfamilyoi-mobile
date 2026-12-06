@@ -813,7 +813,8 @@ class _S19State extends State<S19> {
       _ownerAvatarUrl = map['patient_avatar_url']?.toString();
       _ownerRelationship = map['patient_relationship']?.toString();
       _reloadMealTimes();
-    } else if (map['id'] == null) {
+    } else if (map['id'] == null && !map.containsKey('patient_id')) {
+      // patient_id given (S21/S22 for "Tôi"): the person was chosen before the scan, never asked again.
       _loadOwners();
     }
   }
@@ -1799,13 +1800,38 @@ class _S19State extends State<S19> {
   }
 }
 
+/// S21's route argument: the picked photo and whose cabinet the prescription is for (null = mine).
+typedef RxScanPhoto = ({File photo, MedicationOwner? owner});
+
+/// S22's route argument: what S21 read, and the same owner.
+typedef RxScanResult = ({OcrResult result, MedicationOwner? owner});
+
 /// Bottom sheet: take a photo of the prescription or pick one from the gallery.
 /// Shared by S18, the Today tab (v2) and S22 "Chụp lại đơn khác": S21 needs the picked image as its
 /// route argument, so no entry point may open S21 directly.
-Future<void> showPrescriptionSource(BuildContext context) async {
+/// A host or deputy is first asked whose prescription it is ([forOwner] skips the question: S22 rescans
+/// for the same person). [loadOwners] is for tests; the app reads [loadEditableMembers].
+Future<void> showPrescriptionSource(
+  BuildContext context, {
+  ({MedicationOwner? owner})? forOwner,
+  Future<List<MedicationOwner>> Function()? loadOwners,
+}) async {
+  var chosen = forOwner;
+  if (chosen == null) {
+    final load = loadOwners ?? (auth.supabaseReady ? loadEditableMembers : null);
+    var members = const <MedicationOwner>[];
+    try {
+      // ponytail: 4 s ceiling — a slow network scans for "Tôi" rather than hang before any sheet shows.
+      members = await load?.call().timeout(const Duration(seconds: 4)) ?? const [];
+    } catch (_) {} // không đọc được thì quét cho chính mình, như S19
+    if (!context.mounted) return;
+    chosen = members.isEmpty ? (owner: null) : await choosePrescriptionOwner(context, members);
+    if (chosen == null || !context.mounted) return;
+  }
+  final owner = chosen.owner;
   final source = await choosePrescriptionImageSource(
     context,
-    title: 'Quét đơn thuốc',
+    title: owner == null ? 'Quét đơn thuốc' : 'Quét đơn thuốc cho ${owner.name}',
   );
   if (source == null || !context.mounted) return;
   final photo = await _pickPrescriptionPhoto(context, source);
@@ -1814,7 +1840,7 @@ Future<void> showPrescriptionSource(BuildContext context) async {
     _deletePrescriptionPhoto(photo);
     return;
   }
-  go(context, 's21', photo);
+  go(context, 's21', (photo: photo, owner: owner));
 }
 
 // 🐴 Ponytail: Xoá S20 (màn hình giả lập khung camera) vì YAGNI. Dùng thẳng native ImagePicker là đủ.
@@ -1992,6 +2018,7 @@ class S21 extends StatefulWidget {
 class _S21State extends State<S21> {
   OcrFailure? _failure;
   File? _file;
+  MedicationOwner? _owner; // null = đơn của chính mình
   Completer<void>? _photoChoice;
   bool _started = false;
 
@@ -2001,7 +2028,12 @@ class _S21State extends State<S21> {
     if (_started) return;
     _started = true;
     final arg = ModalRoute.of(context)?.settings.arguments;
-    _file = arg is File ? arg : null;
+    if (arg is RxScanPhoto) {
+      _file = arg.photo;
+      _owner = arg.owner;
+    } else {
+      _file = arg is File ? arg : null;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _processOcr();
     });
@@ -2035,7 +2067,7 @@ class _S21State extends State<S21> {
     if (result != null) {
       goRoot(context, 's14');
       go(context, 's18');
-      go(context, 's22', result);
+      go(context, 's22', (result: result, owner: _owner));
     } else {
       setState(() => _failure = failure);
     }
@@ -2204,7 +2236,11 @@ class _S21State extends State<S21> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton(
-                          onPressed: () => goReplace(context, 's19'),
+                          // patient_id present (even null = mine): S19 does not ask "Thuốc của" again.
+                          onPressed: () => goReplace(context, 's19', <String, dynamic>{
+                            'patient_id': _owner?.id,
+                            'patient_name': ?_owner?.name,
+                          }),
                           child: const Text('Nhập tay'),
                         ),
                       ),
@@ -2409,6 +2445,16 @@ class _S22State extends State<S22> {
   // row → what the drug dictionary said about its name; missing = not answered yet (or no dictionary).
   final _lookups = <int, OcrNameLookup>{};
   MealTimes _mealTimes = MealTimes.defaults;
+  OcrResult? _result;
+  MedicationOwner? _owner; // null = đơn của chính mình
+
+  /// S19 opened from here always knows whose drug it is: key present, even null = mine (no "Thuốc của" picker).
+  Map<String, dynamic> get _ownerArgs => {'patient_id': _owner?.id, 'patient_name': ?_owner?.name};
+
+  /// The cabinet this prescription goes into.
+  Future<List<Map<String, dynamic>>> Function()? get _medsLoad =>
+      widget.loadMeds ??
+      (auth.supabaseReady ? () => MedicationTasks.fetchMedications(patientId: _owner?.id) : null);
   bool _initialized = false;
   bool _opening = false; // chạm đúp nhanh không mở hai S19
   bool _saving = false;
@@ -2433,7 +2479,9 @@ class _S22State extends State<S22> {
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
-    final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
+    final arg = ModalRoute.of(context)?.settings.arguments;
+    if (arg is RxScanResult) _owner = arg.owner;
+    final result = _result = arg is RxScanResult ? arg.result : arg as OcrResult?;
     // Một thuốc đọc ra hai dòng: giữ dòng đầu.
     final seen = <String>{};
     _drugs = [for (final d in result?.drugs ?? const <OcrDrug>[]) if (seen.add(_key(d.name))) d];
@@ -2475,8 +2523,9 @@ class _S22State extends State<S22> {
   /// Giờ ăn và tủ thuốc. Không đọc được thì giờ ăn mặc định và không nhận ra thuốc trùng —
   /// BE vẫn báo trùng hoạt chất lúc kiểm.
   Future<void> _loadContext() async {
-    final mealLoad = widget.loadMealTimes ?? (auth.supabaseReady ? loadMealTimes : null);
-    final medsLoad = widget.loadMeds ?? (auth.supabaseReady ? MedicationTasks.fetchMedications : null);
+    final owner = _owner?.id;
+    final mealLoad = widget.loadMealTimes ?? (auth.supabaseReady ? () => loadMealTimes(patientId: owner) : null);
+    final medsLoad = _medsLoad;
     try {
       if (mealLoad != null) {
         final t = await mealLoad();
@@ -2526,18 +2575,21 @@ class _S22State extends State<S22> {
     // Thuốc đã có: mở chính thuốc đó (giữ id, tồn kho) để gia hạn, đổi liều theo đơn mới — không tạo
     // thuốc thứ hai. Đơn mới thắng ở những gì OCR đọc được; chưa đọc được thì giữ của thuốc cũ.
     final saved = await Navigator.of(context).pushNamed('s19',
-        arguments: existing != null
-            ? _renewal(existing, i)
-            : <String, dynamic>{
-              'ocr_review': true,
-              'name': d.name,
-              if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
-              ...ocrScheduleArgs(d.instructions),
-              if (_drafts[i].days != null) 'duration_days': _drafts[i].days,
-              if (_drafts[i].longTerm) 'long_term': true,
-              // The prescription's total ("9 viên") is the stock, not a course-worth computed by S19.
-              if (_drafts[i].quantity != null && !_drafts[i].longTerm) 'stock_quantity': _drafts[i].quantity,
-            });
+        arguments: <String, dynamic>{
+          ...(existing != null
+              ? _renewal(existing, i)
+              : <String, dynamic>{
+                  'ocr_review': true,
+                  'name': d.name,
+                  if (dosage.isNotEmpty && dosage != 'Xem ảnh') 'dosage_per_time': dosage,
+                  ...ocrScheduleArgs(d.instructions),
+                  if (_drafts[i].days != null) 'duration_days': _drafts[i].days,
+                  if (_drafts[i].longTerm) 'long_term': true,
+                  // The prescription's total ("9 viên") is the stock, not a course-worth computed by S19.
+                  if (_drafts[i].quantity != null && !_drafts[i].longTerm) 'stock_quantity': _drafts[i].quantity,
+                }),
+          ..._ownerArgs,
+        });
     _opening = false;
     if (saved is Map<String, dynamic> && mounted) {
       setState(() {
@@ -2559,7 +2611,7 @@ class _S22State extends State<S22> {
     if (cached == null || id == null) return;
     _opening = true;
     var plan = cached;
-    final load = widget.loadMeds ?? (auth.supabaseReady ? MedicationTasks.fetchMedications : null);
+    final load = _medsLoad;
     try {
       final meds = load == null ? const <Map<String, dynamic>>[] : await load();
       plan = meds.where((m) => '${m['id']}' == '$id').firstOrNull ?? cached;
@@ -2568,7 +2620,7 @@ class _S22State extends State<S22> {
       _opening = false;
       return;
     }
-    final result = await Navigator.of(context).pushNamed('s19', arguments: plan);
+    final result = await Navigator.of(context).pushNamed('s19', arguments: {...plan, ..._ownerArgs});
     _opening = false;
     if (result is Map<String, dynamic> && mounted) setState(() => _savedPlans[i] = result);
   }
@@ -2730,7 +2782,7 @@ class _S22State extends State<S22> {
       final names = [for (final i in rows) _drafts[i].name];
       MedicationCheck check;
       try {
-        check = await (widget.checkAll ?? MedicationCheckApi().checkAll)(names);
+        check = await (widget.checkAll ?? (List<String> n) => MedicationCheckApi().checkAll(n, patientId: _owner?.id))(names);
       } on AiChatException {
         check = const MedicationCheck(); // máy chủ bận: vẫn lưu như S19, nhưng nói rõ là chưa kiểm
       }
@@ -2762,7 +2814,7 @@ class _S22State extends State<S22> {
             final id = await widget.save!(_drafts[i], _mealTimes);
             plans[i] = _drafts[i].asPlan(id?.toString(), _mealTimes);
           } else {
-            plans[i] = await _drafts[i].save(_mealTimes);
+            plans[i] = await _drafts[i].save(_mealTimes, patientId: _owner?.id);
           }
           saved.add(i);
         } on DuplicateMedication catch (e) {
@@ -3063,7 +3115,7 @@ class _S22State extends State<S22> {
 
   @override
   Widget build(BuildContext context) {
-    final result = ModalRoute.of(context)?.settings.arguments as OcrResult?;
+    final result = _result;
     final drugs = _drugs;
     final pending = _pending.length;
     final savedCount = _saved.length;
@@ -3101,9 +3153,20 @@ class _S22State extends State<S22> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        'Xác nhận kết quả',
-                        style: serif(24, weight: FontWeight.w700),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Xác nhận kết quả',
+                            style: serif(24, weight: FontWeight.w700),
+                          ),
+                          if (_owner case final owner?)
+                            Text(
+                              'Đơn thuốc của ${owner.name}',
+                              key: const ValueKey('s22-owner'),
+                              style: serif(15, color: T.n700, height: 1.35),
+                            ),
+                        ],
                       ),
                     ),
                     if (result != null)
@@ -3122,7 +3185,7 @@ class _S22State extends State<S22> {
                         ],
                         onSelected: (_) async {
                           if (await _confirmLeave() && context.mounted) {
-                            await showPrescriptionSource(context);
+                            await showPrescriptionSource(context, forOwner: (owner: _owner));
                           }
                         },
                       ),
