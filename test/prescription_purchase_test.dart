@@ -487,16 +487,11 @@ void main() {
       await tester.tap(title);
       await tester.pumpAndSettle();
       final nameField = find.byKey(const ValueKey('rx-draft-name-0'));
-      final strengthField = find.byKey(const ValueKey('rx-draft-0-strength'));
       expect(nameField, findsOneWidget);
-      expect(
-        tester.getRect(strengthField).top - tester.getRect(nameField).bottom,
-        greaterThanOrEqualTo(16),
-      );
-      expect(tester.widget<TextField>(strengthField).controller!.text, '10mg');
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-dose'))).controller!.text, '1');
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-dose-unit'))).controller!.text, 'viên');
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('rx-draft-0-times'))).controller!.text, isEmpty);
+      // 184: liều máy đọc chỉ để xem; dược sĩ đối chiếu và xác nhận.
+      expect(find.byKey(const ValueKey('rx-draft-0-dose')), findsNothing);
+      expect(find.byKey(const ValueKey('rx-draft-facts-0')), findsOneWidget);
+      expect(find.text('10mg'), findsWidgets);
 
       await tester.enterText(nameField, replacement);
       FocusManager.instance.primaryFocus?.unfocus();
@@ -552,10 +547,11 @@ void main() {
     expect(find.byKey(const ValueKey('rx-draft-uncertain-0')), findsOneWidget);
   });
 
-  testWidgets('183: compose frames the dosage as matching the paper prescription', (tester) async {
+  testWidgets('184: compose shows the read dosage only; the pharmacist confirms it', (tester) async {
+    final api = _PrescriptionApi();
     await tester.pumpWidget(MaterialApp(
       home: PrescriptionComposePage(
-        api: _PrescriptionApi(),
+        api: api,
         pickImage: (_) async => _TestPhoto(),
         readPrescription: (_) async => OcrResult(
           drugs: [
@@ -569,37 +565,16 @@ void main() {
     ));
     await tester.tap(find.text('Chọn từ thư viện'));
     await tester.pumpAndSettle();
-    expect(find.text('Đối chiếu từng thuốc với toa giấy. Liều phải ghi đúng như bác sĩ kê; gửi rồi thì không sửa được nữa.'),
-        findsOneWidget);
-    expect(find.textContaining('chỉnh thông tin'), findsNothing);
+    expect(find.text('Kiểm tra tên thuốc. Liều dùng do dược sĩ đối chiếu với ảnh toa và xác nhận.'), findsOneWidget);
 
     await tester.tap(find.text('Amoxicillin 500mg'));
     await tester.pumpAndSettle();
-    expect(find.text('Liều theo toa'), findsOneWidget);
-    expect(find.byKey(const ValueKey('rx-draft-confirm-0')), findsOneWidget);
-    expect(find.text('Ghi đúng như trên toa. Chỉ sửa chỗ máy đọc sai, không tự đổi liều.'), findsOneWidget);
-  });
-
-  testWidgets('DFOI-496: an invalid dose blocks sending and names the line', (tester) async {
-    final api = _PrescriptionApi();
-    await tester.pumpWidget(MaterialApp(
-      home: PrescriptionComposePage(
-        api: api,
-        pickImage: (_) async => _TestPhoto(),
-        readPrescription: (_) async => _scanResult('Paracetamol'),
-      ),
-    ));
-    await tester.tap(find.text('Chọn từ thư viện'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Paracetamol'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('rx-draft-0-dose')), '0');
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
+    expect(find.text('Liều máy đọc từ toa'), findsOneWidget);
+    expect(find.text('Dược sĩ sẽ đối chiếu với ảnh toa và xác nhận liều. Bạn không cần sửa.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rx-draft-0-dose')), findsNothing);
     await tester.tap(find.text('Gửi dược sĩ miễn phí'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Dòng "Paracetamol": Liều mỗi lần phải lớn hơn 0'), findsOneWidget);
-    expect(api.submitted, isNull);
+    expect(api.submitted?.single.rx?.dose, 1);
   });
 
   testWidgets('DFOI-496/497: the result keeps the dosage and shows the change', (tester) async {

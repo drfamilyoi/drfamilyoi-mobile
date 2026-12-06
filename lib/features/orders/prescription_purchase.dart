@@ -79,10 +79,14 @@ class PrescriptionLine {
   };
 }
 
+/// 184: [rxConfirmed] = dược sĩ xác nhận liều đúng với ảnh toa (bắt buộc cho dòng bán); [rx] khác null = liều
+/// dược sĩ sửa cho khớp toa.
 typedef PrescriptionReviewLine = ({
   String classification,
   String? packaging,
   int? unitPriceVnd,
+  Rx? rx,
+  bool rxConfirmed,
 });
 
 class PrescriptionRequest {
@@ -329,6 +333,8 @@ class PrescriptionPurchaseApi {
               'classification': line.classification,
               'packaging': ?line.packaging,
               'unitPriceVnd': ?line.unitPriceVnd,
+              'rx': ?line.rx?.toJson(),
+              if (line.rxConfirmed) 'rxConfirmed': true,
             },
         ],
         'p_delivery_fee_vnd': deliveryFeeVnd,

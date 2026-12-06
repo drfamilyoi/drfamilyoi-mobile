@@ -43,6 +43,39 @@ void main() {
     }
   });
 
+  testWidgets('184: thuốc theo toa đã xác nhận — liều, số lần, số ngày chỉ xem; giờ vẫn đổi được', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_s19({
+      'id': 'p1', 'name': 'Amoxicillin', 'dosage_per_time': '1', 'form': 'Viên nén', 'duration_days': 7,
+      'schedule_mode': 'CUSTOM', 'alarm_times': ['07:30', '19:00'], 'dose_locked': true,
+    }));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('s19-dose-locked')), findsOneWidget);
+    expect(find.byTooltip('Sửa tên thuốc'), findsNothing);
+    expect(find.text('Thêm giờ khác'), findsNothing);
+    expect(find.byTooltip('Bỏ lần uống 07:30'), findsNothing);
+    expect(find.byType(IgnorePointer).evaluate().any((e) => (e.widget as IgnorePointer).ignoring), isTrue);
+    // Chạm vào giờ vẫn mở bộ chọn giờ.
+    await tester.tap(find.text('07:30'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+  });
+
+  testWidgets('184: thuốc tự thêm không bị khoá', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_s19({
+      'id': 'p1', 'name': 'Amoxicillin', 'schedule_mode': 'CUSTOM', 'alarm_times': ['07:30', '19:00'],
+    }));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('s19-dose-locked')), findsNothing);
+    expect(find.byTooltip('Sửa tên thuốc'), findsOneWidget);
+    expect(find.text('Thêm giờ khác'), findsOneWidget);
+  });
+
   group('số ngày uống (DFOI-280)', () {
     String dmy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
     // Ô số ngày là ô duy nhất có hậu tố "ngày"; ô "Hiện có" gợi ý cùng con số (liều × lần × ngày).

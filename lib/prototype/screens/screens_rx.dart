@@ -743,6 +743,8 @@ class _S19State extends State<S19> {
   bool _editingName = false;
   bool _editingCourse = false;
   bool _initialized = false;
+  /// 184: thuốc theo toa dược sĩ đã xác nhận — tên, liều, cách dùng, số lần/ngày, số ngày chỉ xem; máy chủ cũng giữ.
+  bool _locked = false;
   final _nameCtrl = TextEditingController();
   // Tra dược thư khi gõ tên. Chọn một dòng thì gắn commercial_drug_id; sửa tên sau đó
   // là bỏ liên kết (tên không còn là biệt dược đó nữa).
@@ -873,15 +875,17 @@ class _S19State extends State<S19> {
     }
   }
 
+  Widget _lock(Widget child) => _locked ? IgnorePointer(child: Opacity(opacity: 0.55, child: child)) : child;
+
   List<Widget> _mealSection() {
     final slots = _mealSlots;
     final relation = switch (_mealOffset) { < 0 => 'trước', 0 => 'trong', _ => 'sau' };
     return [
       Text('Uống vào bữa', style: serif(16, weight: FontWeight.w600)),
       const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [
+      _lock(Wrap(spacing: 8, runSpacing: 8, children: [
         for (final m in Meal.values) Chip2(m.label, selected: _meals.contains(m), onTap: () => _toggleMeal(m)),
-      ]),
+      ])),
       const SizedBox(height: 16),
       Text('Giờ đã chọn', style: serif(16, weight: FontWeight.w600)),
       const SizedBox(height: 8),
@@ -1097,6 +1101,7 @@ class _S19State extends State<S19> {
       _editingCourse = arg is! Map<String, dynamic> || arg['id'] == null;
       _initOwner(arg);
       if (arg is Map<String, dynamic>) {
+        _locked = arg['id'] != null && arg['dose_locked'] == true;
         _nameCtrl.text = arg['name']?.toString() ?? '';
         _drugId = arg['commercial_drug_id']?.toString();
         if (_drugId != null) _pickedName = _nameCtrl.text.trim();
@@ -1550,8 +1555,9 @@ class _S19State extends State<S19> {
             Row(children: [
               Expanded(child: Text(_nameCtrl.text.isEmpty ? 'Tên thuốc' : _nameCtrl.text,
                   style: serif(T.titleSize, weight: FontWeight.w600, height: 1.25))),
-              RoundIconButton(PhosphorIconsRegular.pencilSimple, tooltip: 'Sửa tên thuốc',
-                  onTap: () => setState(() => _editingName = true)),
+              if (!_locked)
+                RoundIconButton(PhosphorIconsRegular.pencilSimple, tooltip: 'Sửa tên thuốc',
+                    onTap: () => setState(() => _editingName = true)),
             ])
           else
             UnderlineField('Tên thuốc', 'Nhập hoặc tìm trong dược thư',
@@ -1578,7 +1584,16 @@ class _S19State extends State<S19> {
                 ? 'Chưa tra được dược thư (kiểm tra mạng) — vẫn lưu được với tên bạn nhập.'
                 : 'Không thấy trong dược thư — vẫn lưu được với tên bạn nhập.'),
           const SectionLabel('Liều và cách dùng'),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (_locked)
+            Padding(
+              key: const ValueKey('s19-dose-locked'),
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                  'Thuốc theo toa, liều đã được dược sĩ xác nhận: liều, số lần mỗi ngày và số ngày không sửa được. '
+                  'Bạn vẫn đổi được giờ uống, chuông và số thuốc còn lại.',
+                  style: serif(14, color: T.green, height: 1.45)),
+            ),
+          _lock(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: _S19Field(
                 'Dạng thuốc',
@@ -1613,13 +1628,13 @@ class _S19State extends State<S19> {
                 ]),
               ),
             ),
-          ]),
+          ])),
           const SizedBox(height: 16),
-          _S19Field(
+          _lock(_S19Field(
             'Hướng dẫn dùng',
             child: dropdown<String>(S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
                 S19.mealOptions, (v) => _setMealTiming(v)),
-          ),
+          )),
           const SizedBox(height: 24),
           stockField,
           if (_stockCtrl.text.trim().isEmpty)
@@ -1653,7 +1668,7 @@ class _S19State extends State<S19> {
                       Text(_alarmTimes[i], style: serif(18, color: T.emerald, weight: FontWeight.w600)),
                       const SizedBox(width: 8),
                       const PhosphorIcon(PhosphorIconsRegular.pencilSimple, size: 20, color: T.ink),
-                      if (_alarmTimes.length > 1)
+                      if (_alarmTimes.length > 1 && !_locked)
                         IconButton(
                           tooltip: 'Bỏ lần uống ${_alarmTimes[i]}',
                           onPressed: () => _removeTime(i),
@@ -1666,7 +1681,7 @@ class _S19State extends State<S19> {
                 ),
               ),
             ),
-          if (_alarmTimes.length < _maxDosesPerDay)
+          if (_alarmTimes.length < _maxDosesPerDay && !_locked)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -1691,8 +1706,10 @@ class _S19State extends State<S19> {
                       : '$_durationDays ngày · từ ${_dmy(_startDate)}',
                   style: serif(14, color: T.n700),
                 ),
-                trailing: PhosphorIcon(_editingCourse ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown),
-                onTap: () => setState(() => _editingCourse = !_editingCourse),
+                trailing: _locked
+                    ? null
+                    : PhosphorIcon(_editingCourse ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown),
+                onTap: _locked ? null : () => setState(() => _editingCourse = !_editingCourse),
               ),
             ),
           if (_editingCourse) ...[
@@ -2589,6 +2606,8 @@ class _S22State extends State<S22> {
     final dosage = d.dosage.trim();
     final schedule = ocrScheduleArgs(d.instructions);
     final newSchedule = schedule.containsKey('doses_per_day') || schedule.containsKey('alarm_meals');
+    // 184: thuốc theo toa dược sĩ đã xác nhận không nhận liều từ đơn quét mới; mở đúng thuốc đó.
+    if (existing['dose_locked'] == true) return existing;
     return {
       ...existing,
       if (newSchedule) ...{'alarm_times': null, 'alarm_meals': null, 'schedule_mode': null},

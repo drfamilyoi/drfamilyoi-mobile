@@ -53,6 +53,15 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
   late final _packaging = [
     for (final line in widget.request.lines) line.packaging,
   ];
+  // 184: dược sĩ đối chiếu liều với ảnh toa và xác nhận từng dòng bán; sai thì sửa cho khớp toa.
+  late final _rx = [
+    for (final line in widget.request.lines) RxControllers(line.rx ?? const Rx()),
+  ];
+  final _rxOpen = <int>{};
+  late final _rxConfirmed = [for (final _ in widget.request.lines) false];
+
+  bool _rxChanged(int index) =>
+      _rx[index].value != (widget.request.lines[index].rx ?? const Rx());
   String get _initialAddress =>
       widget.request.counterAddress ?? widget.request.pharmacy?.address ?? '';
   bool _busy = false;
@@ -71,7 +80,9 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               final (index, line) = entry;
               return _decisions[index] != line.classification ||
                   _packaging[index] != line.packaging ||
-                  _prices[index].text != (line.unitPriceVnd?.toString() ?? '');
+                  _prices[index].text != (line.unitPriceVnd?.toString() ?? '') ||
+                  _rxChanged(index) ||
+                  _rxConfirmed[index];
             }));
   }
 
@@ -109,7 +120,9 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
               'OTC' => '${vnd(line.unitPriceVnd!)}/${line.packaging!.toLowerCase()}',
               'ETC' => 'Mua tại quầy, ${line.packaging}',
               _ => 'Không bán',
-            }}',
+            }}'
+            '${line.classification == 'NONE' || _rx[index].value.summary.isEmpty ? '' : '\nLiều: ${_rx[index].value.summary}'}'
+            '${line.rx == null ? '' : ' (đã sửa theo toa)'}',
       if (_hasOnlineLines) 'Phí giao hàng: ${vnd(fee)}',
       if (_hasCounterLines) 'Địa chỉ nhà thuốc: ${_counterAddress.text.trim()}',
       if (_note.text.trim().isNotEmpty) 'Lời nhắn: ${_note.text.trim()}',
@@ -138,6 +151,9 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     for (final controller in _prices) {
       controller.dispose();
     }
+    for (final controller in _rx) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -158,6 +174,14 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
         });
         return;
       }
+      final rxProblem = [
+        for (final index in _rxOpen)
+          if (_decisions[index] != 'NONE') _rx[index].error,
+      ].nonNulls.firstOrNull;
+      if (rxProblem != null) {
+        setState(() => _error = rxProblem);
+        return;
+      }
     }
     final fee = !release && _hasOnlineLines
         ? int.parse(_deliveryFee.text.trim())
@@ -171,6 +195,8 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             unitPriceVnd: decision == 'OTC'
                 ? int.parse(_prices[index].text.trim())
                 : null,
+            rx: decision != 'NONE' && _rxChanged(index) ? _rx[index].value : null,
+            rxConfirmed: decision != 'NONE' && _rxConfirmed[index],
           ),
     ];
     if (!release) {
@@ -594,19 +620,12 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
           if (line.strength case final strength?
               when strength.trim().isNotEmpty)
             Text(strength, style: serif(14, color: T.n700)),
-          if (line.rx case final rx? when !rx.isEmpty || rx.uncertain)
+          if (line.rx case final rx?
+              when (!rx.isEmpty || rx.uncertain) && !_rxOpen.contains(index))
             RxFacts(rx, original: line.rxOriginal, reason: line.rxReason)
           else if (line.details case final details? when details.trim().isNotEmpty)
             Text(details, style: serif(14, color: T.n700)),
-          if (_editable)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Liều theo toa, không chỉnh được. Toa sai hoặc không rõ: chọn "Không bán" và ghi lý do vào lời nhắn.',
-                key: ValueKey('rx-locked-$index'),
-                style: serif(13, color: T.n700),
-              ),
-            ),
+          if (_editable && decision != 'NONE') _rxConfirm(index),
           const SizedBox(height: 8),
           if (!_editable)
             Align(
@@ -668,6 +687,62 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             if (line.unitPriceVnd case final amount? when !counterOnly)
               Text(vnd(amount), style: serif(15, weight: FontWeight.w700)),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 184: người dùng không sửa liều; dược sĩ đối chiếu với ảnh toa ở đầu màn rồi xác nhận. Máy đọc sai thì sửa
+  /// cho khớp toa (không cần lý do). Gửi báo giá xong là khoá.
+  Widget _rxConfirm(int index) {
+    final hasDose = !(widget.request.lines[index].rx?.isEmpty ?? true);
+    return FormField<bool>(
+      validator: (_) => _rxConfirmed[index]
+          ? null
+          : 'Đối chiếu liều với ảnh toa rồi đánh dấu xác nhận.',
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_rxOpen.contains(index)) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Ghi đúng như trên ảnh toa ở đầu màn.',
+              style: serif(13, color: T.n700),
+            ),
+            const SizedBox(height: 8),
+            RxFieldsEditor(
+              rx: _rx[index],
+              keyPrefix: 'rx-review-$index',
+              enabled: !_busy,
+            ),
+          ] else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: ValueKey('rx-edit-$index'),
+                onPressed: _busy ? null : () => setState(() => _rxOpen.add(index)),
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(hasDose ? 'Liều chưa đúng toa? Sửa' : 'Ghi liều theo toa'),
+              ),
+            ),
+          CheckboxListTile(
+            key: ValueKey('rx-confirm-$index'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _rxConfirmed[index],
+            onChanged: _busy
+                ? null
+                : (value) {
+                    field.didChange(value);
+                    setState(() {
+                      _rxConfirmed[index] = value ?? false;
+                      _error = null;
+                    });
+                  },
+            title: Text('Liều đúng với toa', style: serif(15, weight: FontWeight.w600)),
+          ),
+          if (field.errorText case final error?)
+            Text(error, style: serif(12, color: T.red)),
         ],
       ),
     );
