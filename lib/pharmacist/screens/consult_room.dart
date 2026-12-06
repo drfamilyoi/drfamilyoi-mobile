@@ -81,6 +81,7 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
   ConsultationDetail? _opened; // chi tiết đi kèm route (p15/push): hiện tên trong lúc tải lượt đầu
   String? _id;
   Widget? _prescription;
+  bool _rxProbed = false; // đã hỏi toa của phiên khi DTO không mang prescriptionPurchaseId
   bool _denied = false; // route mang một đích không phải phòng chat của dược sĩ
   ModalRoute<dynamic>? _route;
   bool _visible = true, _foreground = true;
@@ -141,7 +142,28 @@ class _P19ChatState extends State<P19Chat> with WidgetsBindingObserver, RouteAwa
         unawaited(announceConsultationStart(context, session, asPharmacist: true));
       });
     }
+    if (session != null && chat != null) _probePrescription(chat, session);
     if (mounted) setState(() {});
+  }
+
+  /// `GET /api/v1/consultations/{id}` của BE bỏ `prescriptionPurchaseId` khỏi phiên, nên mở
+  /// p19 chỉ bằng id (Ca trực "Phiên đang mở", Hàng đợi p17) không biết phiên có toa. Hỏi
+  /// thẳng `prescription_purchase_for_session` một lần; có toa thì hiện tab như khi mở từ
+  /// hộp toa thuốc (p59) / thông báo.
+  void _probePrescription(ConsultationChatController chat, ConsultationSession session) {
+    if (_rxProbed || _prescription != null || session.prescriptionPurchaseId != null) return;
+    _rxProbed = true;
+    final api = widget.prescriptionApi;
+    () async {
+      try {
+        return await api.forSession(session.id);
+      } catch (_) {
+        return null; // không có toa hoặc chưa tải được: giữ phòng chat như cũ
+      }
+    }().then((request) {
+      if (request == null || !mounted || _chat != chat || _prescription != null) return;
+      setState(() => _prescription = PrescriptionReviewDetail(request: request, api: api));
+    });
   }
 
   @override

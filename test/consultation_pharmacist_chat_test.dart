@@ -262,6 +262,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('session opened by id without prescriptionPurchaseId (BE DTO) still finds its prescription', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    final repo = _repo()
+      ..value = ConsultationDetail(
+        ConsultationSession.fromJson({...f.sessionJson(), 'status': 'ACTIVE'}),
+        DateTime.utc(2026, 12, 2),
+      );
+    final api = _PrescriptionForSession()..loads.add('warm-up'); // bỏ lượt lỗi đầu
+    await tester.pumpWidget(_app(
+      key,
+      p19: (_) => P19Chat(repository: repo, prescriptionApi: api),
+    ));
+    unawaited(openPharmacistWorkspace(key.currentState!, f.session));
+    await tester.pumpAndSettle();
+    expect(api.loads, ['warm-up', f.session]);
+    await tester.tap(find.text('Toa thuốc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thuốc kiểm tra'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   group('p19 chat', () {
     late ChatRepo repo;
     late StreamController<ConsultationPush> pushes;
