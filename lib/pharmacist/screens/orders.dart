@@ -1228,10 +1228,11 @@ class _PriceState extends State<P60PriceOrder> {
   late final PharmacistOrderApi _api = widget.api ?? orderApi;
   late final _price = {for (final i in widget.order.items) i.id: TextEditingController(text: i.unitPriceVnd?.toString() ?? '')};
   late final _sells = {for (final i in widget.order.items) i.id: i.available};
-  late final _packaging = {
+  // 186: chỉ quy cách đếm theo liều ([saleUnits]); quy cách cũ (Hộp 10 vỉ…) phải chọn lại.
+  late final _packaging = <String, String?>{
     for (final line in widget.order.items)
       if (line.prescriptionLine != null)
-        line.id: TextEditingController(text: line.packaging ?? ''),
+        line.id: saleUnits.contains(line.packaging) ? line.packaging : null,
   };
   final _form = GlobalKey<FormState>();
   final _fee = TextEditingController(text: '0');
@@ -1242,9 +1243,6 @@ class _PriceState extends State<P60PriceOrder> {
     for (final c in _price.values) {
       c.dispose();
     }
-    for (final controller in _packaging.values) {
-      controller.dispose();
-    }
     _fee.dispose();
     super.dispose();
   }
@@ -1254,7 +1252,7 @@ class _PriceState extends State<P60PriceOrder> {
     final api = _api;
     final packaging = {
       for (final entry in _packaging.entries)
-        if (_sells[entry.key]!) entry.key: entry.value.text.trim(),
+        if (_sells[entry.key]!) entry.key: entry.value!,
     };
     final lines = [
       for (final item in widget.order.items)
@@ -1304,19 +1302,16 @@ class _PriceState extends State<P60PriceOrder> {
                 child: Text(packaging, style: serif(14, color: T.n700)),
               ),
             if (_sells[i.id]!) ...[
-              if (_packaging[i.id] case final controller?) ...[
+              if (_packaging.containsKey(i.id)) ...[
                 const SizedBox(height: 8),
-                TextFormField(
+                DropdownButtonFormField<String>(
                   key: ValueKey('p60-packaging-${i.id}'),
-                  controller: controller,
-                  maxLength: 250,
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Nhập quy cách bán.'
-                      : null,
-                  decoration: const InputDecoration(
-                    labelText: 'Quy cách bán',
-                    hintText: 'Ví dụ: Hộp 10 vỉ',
-                  ),
+                  initialValue: _packaging[i.id],
+                  isExpanded: true,
+                  items: [for (final unit in saleUnits) DropdownMenuItem(value: unit, child: Text(unit))],
+                  validator: (value) => value == null ? 'Chọn quy cách bán.' : null,
+                  onChanged: (value) => setState(() => _packaging[i.id] = value),
+                  decoration: const InputDecoration(labelText: 'Quy cách bán'),
                 ),
               ],
               const SizedBox(height: 8),

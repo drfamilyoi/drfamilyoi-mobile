@@ -742,10 +742,13 @@ class ClinicalConfirmation extends StatelessWidget {
     this.icon = PhosphorIconsRegular.warningCircle,
     this.destructive = false,
     this.confirmKey,
+    this.media,
   });
 
   final String title;
   final String message;
+  /// Hiện trên [message], ví dụ ảnh toa để đối chiếu.
+  final Widget? media;
   final String confirmLabel;
   final String cancelLabel;
   final IconData icon;
@@ -769,7 +772,12 @@ class ClinicalConfirmation extends StatelessWidget {
             Semantics(header: true, child: Text(title)),
           ],
         ),
-        content: Text(message),
+        content: media == null
+            ? Text(message)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [media!, const SizedBox(height: 12), Text(message)],
+              ),
         actions: [
           TextButton(
             autofocus: true,
