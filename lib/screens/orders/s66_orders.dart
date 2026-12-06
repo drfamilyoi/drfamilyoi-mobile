@@ -469,6 +469,10 @@ class _OrderListCard extends StatelessWidget {
 
 /// Toast sau "Đã nhận hàng" (183: thuốc có liều + số lần/ngày vào lịch uống ngay).
 String receivedToast(Order o) {
+  if (o.skippedMember) {
+    return 'Đã nhận hàng. Bạn không còn quyền quản lý thuốc của ${o.forMemberName ?? 'người này'} '
+        'nên thuốc chưa được thêm vào lịch của họ.';
+  }
   final who = o.forMemberName == null ? '' : ' của ${o.forMemberName}';
   final added = o.addedPlans, scheduled = o.scheduledPlans;
   if (added == null || scheduled == null) return 'Đã thêm thuốc vào danh sách thuốc$who.';
