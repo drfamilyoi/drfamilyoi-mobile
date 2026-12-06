@@ -1014,11 +1014,19 @@ class _Pill extends StatelessWidget {
   bool get _trailing => icon == PhosphorIconsRegular.arrowRight;
   @override
   Widget build(BuildContext context) {
+    // Không có onTap = đang tắt: nền xám nhạt, chữ/viền xám, đọc là "đã tắt" — mọi nút cùng một kiểu.
+    final off = onTap == null;
+    final fill = off && this.fill != Colors.transparent && this.fill != T.shell ? T.n200 : this.fill;
+    final text = off ? T.n500 : this.text;
+    final border = off && this.border != null ? T.n200 : this.border;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(T.buttonRadius),
-      side: border == null ? BorderSide.none : BorderSide(color: border!),
+      side: border == null ? BorderSide.none : BorderSide(color: border),
     );
-    return Material(
+    return Semantics(
+      button: true,
+      enabled: !off,
+      child: Material(
         color: fill,
         shape: shape,
         child: InkWell(
@@ -1039,7 +1047,8 @@ class _Pill extends StatelessWidget {
             ]),
           ),
         ),
-      );
+      ),
+    );
   }
 }
 
