@@ -79,6 +79,10 @@ class PrescriptionLine {
   };
 }
 
+/// Quy cách bán dược sĩ chọn cho thuốc theo toa (báo giá toa, p60): chỉ đơn vị đếm theo liều, không Vỉ/Hộp, để
+/// số mua thành đúng tồn kho trong tủ thuốc (186).
+const saleUnits = ['Viên', 'Gói', 'Ống', 'Chai', 'Tuýp'];
+
 /// 184: [rxConfirmed] = dược sĩ xác nhận liều đúng với ảnh toa (bắt buộc cho dòng bán); [rx] khác null = liều
 /// dược sĩ sửa cho khớp toa.
 typedef PrescriptionReviewLine = ({
