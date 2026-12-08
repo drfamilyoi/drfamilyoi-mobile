@@ -667,6 +667,8 @@ Test Pass Rate      = Passed/(Passed+Failed)         -> =C<sub>/(C<sub>+D<sub>)
 - [ ] **Step 6: Environment text.** `Functions!E7`: replace `Flutter 3.44.9 (stable)` by the string verified in Task 1 Step 3; refresh "Results taken from `flutter test`" date and the backend line with the Task 5 totals.
 - [ ] **Step 7: Update memory** (numbers: tabs, sub total, rates).
 
+**Revision 08/12 (live workbook is the baseline).** The workbook was already restructured by the team (121 tabs, `FE-01_register` codes, Statistics rows already formulas into each tab's row 7). Task 7 therefore only did: deleted the F146 row in Functions and Statistics and renumbered `No` / `FE-nn` codes (117 rows each); renamed F23/F26/F27 rows to loadFamilyContext / setMemberDeputy / setMemberSection; rewrote the Pre-Condition column of every mobile row (and F103/F120/F145/F148/F186/F188) from each tab's `Source:` line; refreshed `Functions!E7` (Flutter 3.50 / Dart 3.14, backend 960/960, mobile family_service_test 57/57); Statistics notes + Issue Date 12/8/2026; Cover Issue Date and a new v1.0.0 record row. Not added: rate rows (the workbook has its own Test coverage block). Result: Passed 1188 / Failed 0 / Untested 4 / Total 1192; three integrity numbers 117 / 117 / 117.
+
 ---
 
 ### Task 8: Test Report workbook

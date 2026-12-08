@@ -86,3 +86,19 @@ Open points handed to Task 7: header cells C2 and L2 of every tab are formulas i
 `=Functions!E7`); Functions rows 7, 10, 11 still name hasHostedGroup, addFamilyMember, updateFamilyMember and must become
 loadFamilyContext, setMemberDeputy, setMemberSection. The Functions row for F146 (FE-80) and its Statistics row must be removed.
 The Statistics numbers for the changed tabs above must be refreshed (they are values or formulas, check first).
+
+## Final counts (Task 7 executed 08/12/2026, live workbook as baseline)
+
+Safety copy: `DFOI_Unit Test_backup_task7_2026-12-08` (Drive id 1H_6CJ8y0nQZU02wIyu5gD6gshZZQQEsYgK-lkqRrsS0).
+
+| | Value |
+|---|---|
+| Tabs (incl. Guideline, Cover, Functions, Statistics) | 121 |
+| Function tabs | 117 |
+| COUNTA Functions rows (F11:F127) | 117 |
+| COUNTA Statistics rows (B12:B128) | 117 |
+| Sub total Passed / Failed / Untested | 1,188 / 0 / 4 (all 4 in F145) |
+| Sub total N / A / B | 442 / 443 / 307 |
+| Sub total Total TCs | 1,192 |
+| Issue Date (Cover and Statistics) | 12/8/2026 |
+| Document Code / Version | DFOI_Unit Test_v1.0 / 1.0.0 (Cover record row v1.0.0 added) |
