@@ -671,15 +671,15 @@ Test Pass Rate      = Passed/(Passed+Failed)         -> =C<sub>/(C<sub>+D<sub>)
 
 ### Task 8: Test Report workbook
 
-- [ ] **Step 1: Safety copy** `DFOI_Test Report_backup_2026-12-08`.
-- [ ] **Step 2: Cell fixes** (read each cell first, then `update_values`):
+- [x] **Step 1: Safety copy** `DFOI_Test Report_backup_2026-12-08`.
+- [x] **Step 2: Cell fixes** (read each cell first, then `update_values`):
   - `Family Group!B2` → `Family Group` (currently a pasted paragraph).
   - `Subscription & Payment!B3` → remove `MoMo` from "through VNPay, MoMo or PayOS (VietQR)"; read the tab's TCs and list any MoMo-specific case in the issues file (decide with the user: mark `N/A`).
   - `Test Statistics!C30:C31` labels → `Test Execution Rate`, `Test Pass Rate`.
   - `Test Cases!D5` Flutter string → the Task 1 verified string.
   - `Cover` + `Test Statistics!R5–R6, R30–R31`: version `1.0.0`, code `DFOI_Test Report_v1.0`, Reviewer/Approver `All Members`.
-- [ ] **Step 3: Totals.** Read `R6:R8` of the 17 module tabs; compute per round `Passed / Failed / Pending / N/A`, Execution Rate, Pass Rate. Expected (report, to be confirmed): R1 803/55/1/0 · R2 809/50/0/0 · R3 859/0/0/0. **If the real sums differ, the real sums win** — log it.
-- [ ] **Step 4: Update memory.**
+- [x] **Step 3: Totals.** Read `R6:R8` of the 17 module tabs; compute per round `Passed / Failed / Pending / N/A`, Execution Rate, Pass Rate. Expected (report, to be confirmed): R1 803/55/1/0 · R2 809/50/0/0 · R3 859/0/0/0. **If the real sums differ, the real sums win** — log it.
+- [x] **Step 4: Update memory.**
 
 ---
 
