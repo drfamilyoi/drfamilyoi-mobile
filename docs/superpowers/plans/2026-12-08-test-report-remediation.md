@@ -185,7 +185,7 @@ git commit -m "docs(qa): sheet map for the unit-test workbook restructure"
 
 The harness copies the pattern of `test/family_member_medication_test.dart` (`Supabase.initialize` with a `MockClient`, then `signInWithPassword`). `maybeSingle()/single()` send `Accept: application/vnd.pgrst.object+json`; the `rows` helper answers both shapes.
 
-- [ ] **Step 1: Write the harness + F34 tests (failing first is not possible — the service already exists; the "red" step is a deliberate mutation check in Step 4)**
+- [x] **Step 1: Write the harness + F34 tests (failing first is not possible — the service already exists; the "red" step is a deliberate mutation check in Step 4)**
 
 ```dart
 import 'dart:convert';
@@ -267,12 +267,12 @@ void main() {
 }
 ```
 
-- [ ] **Step 2: Run**
+- [x] **Step 2: Run**
 
 Run: `flutter test test/family_service_test.dart`
 Expected: 5 passed. If the "A: nothing matched" test fails because the library throws `PGRST116` instead of returning null from `maybeSingle()`, change the helper's no-row branch to `http.Response('', 200)` with body `null` for the object case — the goal is only that `revokeInvite` sees "no row". Record which shape worked in the issues file.
 
-- [ ] **Step 3: Add F33 `createInvite`, F32 `getActiveInvite`, F35 `acceptInvite`, F28 `removeFamilyMember`** inside `main()` (same file):
+- [x] **Step 3: Add F33 `createInvite`, F32 `getActiveInvite`, F35 `acceptInvite`, F28 `removeFamilyMember`** inside `main()` (same file):
 
 ```dart
   const _inviteRow = {'id': 'inv-9', 'caregiver_id': 'host-1', 'token': 'DFOI-ABCDEFGHIJ', 'status': 'pending',
@@ -405,7 +405,7 @@ Expected: 5 passed. If the "A: nothing matched" test fails because the library t
   });
 ```
 
-- [ ] **Step 4: Add the re-pointed sheets F23 `loadFamilyContext`, F26 `setMemberDeputy`, F27 `setMemberSection`, F24 `loadMyFamily`, F25 `loadJoinedGroup`**:
+- [x] **Step 4: Add the re-pointed sheets F23 `loadFamilyContext`, F26 `setMemberDeputy`, F27 `setMemberSection`, F24 `loadMyFamily`, F25 `loadJoinedGroup`**:
 
 ```dart
   group('F23 loadFamilyContext', () {
@@ -494,11 +494,11 @@ Expected: 5 passed. If the "A: nothing matched" test fails because the library t
 Then `loadMyFamily` (F24) and `loadJoinedGroup` (F25): `rest` returns `my_family_context` as `_hostCtx`, `get_family_group_members` as `[{'rel_id':'r1','caregiver_id':'host-1','patient_id':'p1','relationship':'Con','can_edit':true,'created_at':'2026-12-01T00:00:00Z','locked':false,'group_id':'g1','patient_email':'p@t','patient_full_name':'Bé An','patient_avatar_url':null}]`, `family_deputies` and `family_member_sections` as `[]`; assert: one `(rel, user)` pair with `user.fullName == 'Bé An'`, `memberLocked[rel] == false`, `memberGroup[rel] == 'g1'`; empty RPC list → `[]`; `locked: true` → `memberLocked[rel] == true`; signed-out guard (`auth.signOut()` in a final `group`) → `loadMyFamily()` returns `[]` and `loadJoinedGroup()` returns `null`; `loadJoinedGroup` returns `null` when the context role is `HOST`.
 Write them as full `test(...)` bodies in the same style (≥ 5 per group) — each assertion above is derived from the code at `lib/features/family/family_service.dart:256-290` and `334-388`.
 
-- [ ] **Step 5: Mutation check (proves the tests can fail)**
+- [x] **Step 5: Mutation check (proves the tests can fail)**
 
 Temporarily change `'status': 'revoked'` to `'status': 'cancelled'` in `revokeInvite`; run `flutter test test/family_service_test.dart --plain-name "F34"`. Expected: the N test and the soft-update test FAIL. Revert with `git checkout lib/features/family/family_service.dart`.
 
-- [ ] **Step 6: Full run + commit**
+- [x] **Step 6: Full run + commit**
 
 ```bash
 flutter test test/family_service_test.dart && flutter test 2>&1 | tail -n 2
@@ -507,7 +507,7 @@ git commit -m "test(family): real tests behind the family unit-test sheets (F23-
 ```
 Expected: all green. Record in the map: TC counts per family group (N/A/B split per test prefix).
 
-- [ ] **Step 7: Update memory.**
+- [x] **Step 7: Update memory.**
 
 ---
 
