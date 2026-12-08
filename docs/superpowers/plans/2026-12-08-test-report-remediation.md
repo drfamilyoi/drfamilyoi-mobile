@@ -632,17 +632,17 @@ Expected: `run=<baseline+7> failed=0` (+3 from Task 5, +4 from Task 4). Record t
 
 Sheet layout (verified on `F34_revokeInvite`): rows 2–7 are the header block (`C2` function code, `L2` function name, `C4` LOC, `A5/E5` test requirement + `Source:`, row 6 labels `Passed/Failed/Untested/N-A-B`, row 7 their values — **formulas, keep them**); the TC matrix starts at column `F`: one column per UTCID with row 9 = `UTCID01…`, rows 10–17 conditions/returns/requests (mark `O`), row 18 type `N/A/B`, row 19 `P`/`F`, row 20 date, row 21 defect id.
 
-- [ ] **Step 1: Export a safety copy.** In Drive, `Make a copy` of the workbook named `DFOI_Unit Test_backup_2026-12-08`. Do not proceed without it.
-- [ ] **Step 2: For each row of the Task 2 map with a merge** (do one target at a time):
+- [x] **Step 1: Export a safety copy.** In Drive, `Make a copy` of the workbook named `DFOI_Unit Test_backup_2026-12-08`. Do not proceed without it.
+- [x] **Step 2: For each row of the Task 2 map with a merge** (do one target at a time):
   1. `get_values` the target sheet `A1:Z25` and every source sheet `A1:Z25`.
   2. Append each source UTCID column to the right of the target's last column; renumber the `UTCID` header continuously (`UTCID06`, `UTCID07` …); where the source row labels differ (precondition text), copy the source label rows into new rows **below** the target's block rather than overwriting.
   3. Update the target header: `C2` code, `L2` name, `A5` text (keep the `Source:` line, list every merged test file).
   4. Check row 7 formulas count the new columns (`get_values` with `valueRenderOption` formulas not available → compare row 7 numbers to a manual count of `P` and `N/A/B` cells); if a formula range stops at the old last column, extend it with `update_values` using `USER_ENTERED`.
   5. Delete the source sheet (`update_spreadsheet` `deleteSheet`) only after the counts match.
-- [ ] **Step 3: Re-point F23, F26, F27** (R3): rename the tab, rewrite `C2/L2/A5`, and replace the TC columns with the tests written in Task 3 (same N/A/B split as the Dart `test(...)` prefixes).
-- [ ] **Step 4: Handle the orphan `F21_save`:** it is merged into `F21_PersonalProfile.updateProfile` (map) — its inner code `F24` is a typo, use `F21`.
-- [ ] **Step 5: Verify** `get_spreadsheet` → tab count equals the map's final count; update the counts table in the map file; commit it.
-- [ ] **Step 6: Update memory.**
+- [x] **Step 3: Re-point F23, F26, F27** (R3): rename the tab, rewrite `C2/L2/A5`, and replace the TC columns with the tests written in Task 3 (same N/A/B split as the Dart `test(...)` prefixes).
+- [x] **Step 4: Handle the orphan `F21_save`:** it is merged into `F21_PersonalProfile.updateProfile` (map) — its inner code `F24` is a typo, use `F21`.
+- [x] **Step 5: Verify** `get_spreadsheet` → tab count equals the map's final count; update the counts table in the map file; commit it.
+- [x] **Step 6: Update memory.**
 
 ---
 

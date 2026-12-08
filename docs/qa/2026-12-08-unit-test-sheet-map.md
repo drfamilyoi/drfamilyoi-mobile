@@ -43,10 +43,46 @@ into the target sheet; no UTCID is dropped. Sheet name format: `<Function code>_
 
 Everything else in F93–F187 stays one sheet per row (already controller/service granularity).
 
-## Counts (fill in after Tasks 3–5 and the baseline)
-| | Before | After |
+## Counts (Task 6 executed 08/12/2026 on the live workbook)
+
+Safety copy: `DFOI_Unit Test_backup_2026-12-08` (Drive id 15EhYMxWufBi8tNoJM0oB_RM6VmDrSYfw1kcDyWS2pCQ).
+
+State found at the start of Task 6: the mobile merges and the backend merges F91+F92 to F103, F178 to F104, F149+F150 to F148,
+F173 to F172 were already in the workbook (tab names are Petties style `Class.function` or `F<nn>_<name>`, not the F-code
+names written above; Functions and Statistics already had 118 rows). Task 6 therefore did the remaining work only.
+
+| | Before Task 6 | After Task 6 |
 |---|---|---|
-| Functions rows | 137 | |
-| Tabs | 137 | |
-| Statistics rows | 136 | |
-| Sub total TCs | 1,154 | |
+| Tabs (incl. Guideline, Cover, Functions, Statistics) | 122 | 121 |
+| Function tabs | 118 | 117 |
+| Functions / Statistics rows | 118 / 118 | 118 / 118 (Task 7 deletes the F146 row) |
+| Sub total TCs | 1,185 | 1,192 |
+| Passed / Failed / Untested | 1,145 / 0 / 40 | 1,188 / 0 / 4 |
+
+Tabs that changed (old tab to new tab, TCs total = N/A/B, status):
+
+| Old tab | New tab | TCs | N / A / B | Status |
+|---|---|---|---|---|
+| F23_hasHostedGroup | F23_FamilyService.loadFamilyContext | 5 | 2 / 1 / 2 | 5 P |
+| F24_loadMyFamily | F24_loadMyFamily | 9 (8 + shared signed-out guard) | 3 / 2 / 4 | 9 P |
+| F25_loadJoinedGroup | F25_loadJoinedGroup | 9 (8 + shared signed-out guard) | 3 / 3 / 3 | 9 P |
+| F26_addFamilyMember | F26_FamilyService.setMemberDeputy | 5 | 2 / 1 / 2 | 5 P |
+| F27_updateFamilyMember | F27_FamilyService.setMemberSection | 5 | 2 / 1 / 2 | 5 P |
+| F28_removeFamilyMember | F28_removeFamilyMember | 5 | 1 / 2 / 2 | 5 P |
+| F32_getActiveInvite | F32_getActiveInvite | 5 | 1 / 2 / 2 | 5 P |
+| F33_createInvite | F33_createInvite | 5 | 1 / 2 / 2 | 5 P |
+| F34_revokeInvite | F34_revokeInvite | 5 | 1 / 2 / 2 | 5 P |
+| F35_acceptInvite | F35_acceptInvite | 5 | 1 / 2 / 2 | 5 P |
+| F120_request_sweep_job | F120_request_sweep_job | 6 | 2 / 2 / 2 | 6 P |
+| F188_duty_reminder | F188_duty_reminder | 5 | 1 / 2 / 2 | 5 P |
+| F145_admin_payments + F146_fee_change (deleted) | F145_admin_payments | 13 | 6 / 6 / 1 | 9 P, 4 Untested (the four F146 additional scenarios have no test behind them) |
+
+Tabs already merged before Task 6 and verified (row 7 totals = number of UTCID columns, no change made):
+AuthService.register 17, AuthService.signIn 4, AuthService.signInWithGoogle 5, PersonalProfileController.updateProfile 14,
+F43_submitApplication 35, VitalsTrackingController.recordVitalReading 31, MedicationPlanService.saveMedicationPlan 30,
+F103_AiService_metered 8, F104_post_ai_chat 17, F148_pharmacist_apply 42, F172_auth_gate 7. All Passed, 0 Failed.
+
+Open points handed to Task 7: header cells C2 and L2 of every tab are formulas into Functions (for example
+`=Functions!E7`); Functions rows 7, 10, 11 still name hasHostedGroup, addFamilyMember, updateFamilyMember and must become
+loadFamilyContext, setMemberDeputy, setMemberSection. The Functions row for F146 (FE-80) and its Statistics row must be removed.
+The Statistics numbers for the changed tabs above must be refreshed (they are values or formulas, check first).
