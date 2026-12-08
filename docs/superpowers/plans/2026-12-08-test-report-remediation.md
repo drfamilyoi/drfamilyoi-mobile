@@ -732,3 +732,15 @@ All three columns of each row must be equal. Any mismatch: fix the **source of t
 - Spec problem 1 (granularity, thin sheets, integrity) → Tasks 2, 3, 4, 5, 6, 7. Problem 2 (Report 5 vs workbook) → Tasks 8, 9, 10. Problem 3 (metadata) → Tasks 7, 8.
 - Findings R1 → Task 7 Step 2; R2/R3 → Tasks 3, 6; R4 → Task 0; R5 → map note + Task 9 wording; decisions D1–D5 → Tasks 2, 6, 7, 1.
 - Known soft spots (not placeholders, but dependent on running code): the `maybeSingle` no-row shape (Task 3 Step 2 gives the fallback), `F24/F25` bodies are specified by assertions and data, not full code, because they restate the same pattern five times; sheet formulas in rows 6–7 must be inspected before editing (Task 6).
+
+---
+
+## Revision 08/12 (after the Task 10 traceability audit) — Task 11: close the traceability gap
+
+Audit result: about 118 mobile + 30 backend "Passed" TCs have no 1:1 test behind them (`test/pharmacist_registration_test.dart` never existed; several sheets cite only one group of a larger file). User decision: **close the gap properly** — match, then write real tests, then mark whatever is still unbacked as Pending. Order matters: one editor per artifact, workbook and Report 5 are touched only in 11d.
+
+- [ ] **11a (read-only, sonnet): TC → test matching.** Create `docs/qa/2026-12-08-unit-test-traceability.md`: for every mobile sheet FE-01…FE-26 and backend FE-81 / FE-100 one table `UTCID | scenario (from the tab) | test (file :: full test name) | verdict BACKED / GAP / STALE`. A test counts only if it asserts that scenario's input and expected result; one test may back several UTCIDs only if it truly asserts each. STALE = the scenario describes behaviour the code no longer has (e.g. FE-17 Storage-upload + INSERT, now a multipart backend call). Per-sheet summary counts. Commit the file.
+- [ ] **11b (mobile tests, sonnet):** for every GAP/STALE mobile TC write a real test in the file named in the traceability doc (new files allowed: `test/pharmacist_registration_service_test.dart` for FE-17/FE-18 using the MockClient harness of `test/family_service_test.dart`); each test green and mutation-checked. Definite gaps first: FE-04, FE-17, FE-18.
+- [ ] **11c (backend tests, haiku→sonnet if blocked):** FE-81 (42 TCs vs 14 cited tests — `LicenceIssuedOnAndNoExpiryTest` has 29 tests, re-cite first) and FE-100 (`FcmMessageTest` does not exist: re-cite to the real FCM tests or write 2).
+- [ ] **11d (workbook + doc, sonnet):** update every touched tab's UTCID descriptions/Source lines from the traceability doc; TCs that still have no test become `Untested` (shown as Pending in Report 5); rebuild Statistics; relabel the Unit Test coverage block `Test Execution Rate` / `Test Pass Rate` (formulas: (Passed+Failed)/(Total−Untested) and Passed/(Passed+Failed)); then refresh every number in Report 5 §5.1/5.2 and the Cover rows of both workbooks.
+- [ ] **11e:** rerun `flutter test` (cited files + full suite) and `./mvnw test`; fill the Task 10 cross-check table; update memory; ask the user before any push.
