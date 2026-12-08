@@ -107,3 +107,76 @@ Nice to have:
 
 ## Could not read
 Nothing blocked. Limits: Executed Date values were read for the 8 sampled sheets only. The 17 functions lacking a type and the 12 short functions come from the Statistics table (formula-linked to each sheet's row 7), not from opening every tab. The reference's Statistics E/F..I array formulas were read as INDIRECT per-row pulls from row 7.
+
+## C. Re-verification 08/12 (after Task 12a)
+
+Read-only re-check of the live "DFOI Unit Test" workbook `1GRV2oiHtD0GVe9kzPGPNFJgy3uVtaOB6mbTVflMGS5s` (121 tabs: Guideline, Cover, Functions, Statistics, FE-01 ... FE-117). Read in full: Cover A1:F40, Functions A1:H130 (values and formulas for D11:F127), Statistics A1:I140 (values and formulas). Function tabs opened: FE-01, FE-05, FE-07, FE-17, FE-19 (top half), FE-25 (header), FE-38, FE-79, FE-86, FE-117 (10 tabs, formulas read on FE-07, date cell types on FE-01, FE-79, FE-117).
+
+Sheet-wide checks:
+- Statistics sub total (row 131) = 1,188 / 0 / 4 / 442 / 443 / 307 / 1,192. N+A+B = 1,192 and P+F+U = 1,192. Matches the expected figures.
+- No #REF! / #ERROR! / #N/A in Statistics A1:I140 or Functions A1:H130 (every returned value is text or a number).
+- Functions!F11:F127: 117 `=HYPERLINK("#gid=...","<tab>")` formulas. The label equals the real tab title and the gid exists in the sheet list on every row spot-checked (FE-01, 05, 06, 22, 35, 41, 45, 52, 70, 79, 95, 100, 110, 117). All 117 tab titles in the workbook are `FE-nn_<function>`.
+- Statistics!F6 is a real date (46364) shown as 08/12/2026; Statistics!B6 and Cover!B6 both show `DFOI_v1.0`.
+
+| # | Rule | Before | Now | Evidence |
+|---|---|---|---|---|
+| 1 | Sheet order | PASS | PASS | Guideline, Cover, Functions, Statistics, then the FE tabs |
+| 2 | Guideline text | PASS | PASS | not changed |
+| 3 | Cover layout | PASS | PASS | Cover!B2, A4:A6, E4:E6 intact |
+| 4 | Document Code | PARTIAL | PASS | Cover!B6 `DFOI_v1.0`, Statistics!B6 same |
+| 5 | Version format | PARTIAL | PASS | Cover!B11:B (0.0.1 ... 0.3.1, 1.0.0), F6 `1.0.0`, no "v" |
+| 6 | Issue Date | PASS | PASS | Cover!F5 numeric, `dd/mm/yyyy` |
+| 7 | Record header and A/D/M | PASS | PASS | A10:F10 unchanged |
+| 8 | Record rows complete, unique | FAIL | PASS | Empty rows (0.1.5, 0.2.1-0.2.4) gone; every row has item, A/M, description, reference; one 1.0.0 row; versions rise 0.0.1 > ... > 0.1.4 > 0.2.5 > 0.3.1 > 1.0.0 |
+| 9 | Change description style | PARTIAL | PARTIAL | Cover!E11:E (v0.1.2, v0.1.3, v1.0.0) are still 300-900-character paragraphs; Reference column holds repo/branch paths, not people |
+| 10 | Functions header block | PASS | PASS | Functions!E4:E7 |
+| 11 | KLOC + environment | PASS | PASS | E6 100, E7 text updated to 960/960 |
+| 12 | Table header | PASS | PASS | Functions!A10:H10 |
+| 13 | Numbering, requirement names | PASS | PASS | A11:A127 = 1..117, B has Report 3 ids |
+| 14 | Function Code / Function Name | PARTIAL | PASS | E11 `FE-01` (bare); D11 `=E11&"_"&"register"`; same on all 117 rows (formula checked D11:F127) |
+| 15 | One class, one function per row | PARTIAL | PARTIAL | Functions!C110 "FcmClient, Notification, Inbox, JobRun", C100 two classes, D107 lists four endpoints; unchanged |
+| 16 | Sheet Name links | PASS | PASS | F11:F127 HYPERLINK to the existing gid, label = tab title |
+| 17 | One naming and numbering scheme | FAIL | PARTIAL | Tabs are now `FE-nn_<name>`, Functions!E, tab C2 (`=Functions!E17`) and Statistics all agree. Left over: physical tab order does not follow the numbering (FE-06 sits before FE-05; FE-04 sits after FE-16) |
+| 18 | Statistics header | PASS | PASS | Statistics!A2, A4:F6 |
+| 19 | Statistics table | PASS | PASS | Statistics!A11:I11; B12 `=Functions!D11` shows `FE-01_register` (full name, not the bare code); C12:I12 direct refs to `'FE-01_register'!A7 ... O7` |
+| 20 | Sub total | PASS | PASS | Row 131 `=SUM(C12:C128)` ...; 1,188 / 0 / 4 / 442 / 443 / 307 / 1,192 |
+| 21 | Rate row labels | FAIL | PASS | Statistics!B133 "Test coverage", B134 "Test successful coverage", then Normal / Abnormal / Boundary case, each with "%" |
+| 22 | Rate formula | FAIL | PASS | D133 `=(C131+D131)*100/I131`, D134 `=C131*100/I131`; both 99.66 |
+| 23 | N/A/B percentages | PASS | PASS | 37.08 / 37.16 / 25.76 |
+| 24 | Function header block | PASS | PASS | FE-07 A2:O7: C2 `=Functions!E17`, L2 `=MID(Functions!D17,LEN(C2)+2,200)`, L4 formula intact |
+| 25 | Function Code cell is bare | PARTIAL | PASS | C2 = `FE-01`, `FE-05`, `FE-07`, `FE-17`, `FE-19`, `FE-25`, `FE-38`, `FE-79`, `FE-86`, `FE-117` on the ten sampled tabs; the name is only in L2 |
+| 26 | Lack-of-test-cases formula | PASS | PASS | FE-07!L4 same formula |
+| 27 | Counter ranges | PARTIAL | PARTIAL | FE-07!A7 `=COUNTIF(F20:J20,"P")`, L7 `=COUNTIF(F19:J19,"N")`, O7 `=COUNTA(F9:J9)`: exact width, not F:HQ. Correct today |
+| 28 | UTCID grid and O marks | PASS | PASS | Seen on all ten tabs |
+| 29 | Result rows | PASS | PASS | Type / Passed-Failed / Executed Date / Defect ID on all ten tabs |
+| 30 | Executed Date consistent | FAIL | PASS | FE-01!F48:G48, FE-79!F47:G47 and FE-117!F21:G21 are numeric dates with pattern `dd/mm/yyyy`; FE-01 now 19/09/2026 for all 17 cases (was mixed date/text); FE-07, FE-38, FE-86, FE-117 all `dd/mm/yyyy`. Untested cases in FE-79 have no date |
+| 31 | Nothing below Defect ID | PARTIAL | PARTIAL | FE-01 row 50 still has "Test (traceability)". FE-07, FE-117, FE-38, FE-86, FE-79 end at Defect ID. The row is inconsistent across sheets and Statistics!B7 and the Cover v1.0.0 text still say it exists on every sheet |
+| 32 | Number of TCs per function | PARTIAL | PARTIAL | Same 12 functions under 5 TCs (Statistics!I13, I17, I29, I44, I53, I54, I73, I81, I98, I101, I110, I125) |
+| 33 | N/A/B coverage per function | PARTIAL | PARTIAL | Same 17: B = 0 in FE-02, 18, 20, 42, 43, 45, 55, 62, 65, 67, 72, 78, 84, 90, 97; A = 0 in FE-20, 70, 87; N = 0 in FE-65 |
+| 34 | One Condition/Confirm block per sheet | PARTIAL | PARTIAL | FE-01 and FE-17 still stack blocks with separators `Source: validateEmail`, `Source: normalizeName`, `Source: payoutNameMatches`, `Source: PickedDoc`; the Fnn_ prefix is gone. FE-79 has two extra separators. Return/Expected labels vary ("Expected" on FE-38, FE-86) |
+| 35 | No stale references | FAIL | PARTIAL | `Source: F146_fee_change` and `F36_`, `F37_` are gone. Still in FE-79: separator rows `Source: ... retired fee-change routes (ex F146) - Precondition / - Return` (FE-79!A34, A41) and "(ex F146)" in FE-79!C5 |
+| 36 | Untested handling | PASS | PASS | FE-79: Untested 4, Passed 9, Total 13, nine dates |
+
+### Counts
+
+| | PASS | PARTIAL | FAIL |
+|---|---|---|---|
+| Before (section B) | 19 | 11 | 6 |
+| Now | 27 | 9 | 0 |
+
+Moved to PASS: 4, 5, 8, 14, 21, 22, 25, 30. FAIL to PARTIAL: 17, 35. Nothing regressed.
+
+### Still not PASS (sheet!cell, must-fix?)
+
+1. Rule 31, FE-01_register!row 50 (and the same row on other mobile tabs not sampled): "Test (traceability)" row stays on some sheets only. Statistics!B7 and Cover!E (v1.0.0) describe it as present on every sheet. Should-fix, not blocking: either delete the row everywhere or make the two descriptions accurate. Not a must-fix.
+2. Rule 35, FE-79 (`...pricing`)!A34, A41, C5: "ex F146" in the separator text and Test requirement. Cosmetic, should-fix (rename to "retired fee-change routes").
+3. Rule 17, tab order: FE-06_HealthRecordController.saveVitals is placed before FE-05_updateProfile, and FE-04_resetPassword after FE-16_acceptInvite. Names, codes and links are consistent, so this is cosmetic. Optional (drag the two tabs).
+4. Rule 9, Cover!E11:F (long paragraphs, repo paths in Reference). Optional.
+5. Rule 27, counter ranges F:J instead of F:HQ on every tab. Optional.
+6. Rule 34, helper blocks with `Source: <helper>` on FE-01, FE-17, FE-79 and mixed Return/Expected labels. Optional.
+7. Rule 15, multi-class rows FE-97, FE-100, FE-90. Optional.
+8. Rules 32/33, 12 functions under 5 TCs and 17 missing a type. The reference has 29 and 45, so it is tolerated. Optional.
+
+Minor observations (not in the rule list): Cover!A11:A (Record effective dates) still use `M/D/YYYY` while Cover!F5 uses `dd/mm/yyyy`; Statistics!B12:B128 show the full name (`FE-01_register`) from Functions!D rather than the bare code; older Record descriptions (v0.1.1-v0.1.4) still cite the retired `F116-F188` numbering. None is a must-fix.
+
+Verdict: no FAIL left and no must-fix; remaining items are cosmetic. Only the traceability-row description (item 1) is worth a one-line fix before hand-in.

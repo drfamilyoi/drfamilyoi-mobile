@@ -132,3 +132,87 @@ Nice-to-have
 - Rules deduced: 33 (R1-R33). Tally: PASS 16, PARTIAL 11, FAIL 5 (R6, R11, R13, R22, R31), not fully scanned 1 (R33).
 - Report 5 checks: 5 PASS, 2 PARTIAL.
 - Limits: reference rules are inferred from one workbook that has its own copy errors (Statistics reads Round 1 row 6; some sheets' counter formulas point at column F for all rounds; duplicate No 3.0), so R13, R24, R26 are intent rules. Procedure/Expected text quality (R33) was only sampled. Unit Test workbook figures in Report 5 5.1 were not verified. The Google Sheets was inspected via its xlsx export, so cached values reflect the export time.
+
+## D. Re-verification 08/12 (after Tasks 12b/12c)
+
+Read-only. Live workbook `1IGptdxPxcwD4sQFpOHqobug4ldwpWROI8lD6NVQ5kUU` exported to xlsx and read with openpyxl (formulas and cached values); Report 5 `1nzN8YxjzCIkvwYu5tUDzcAIBlGjCwAk6wpnidJNnw2E` exported to docx and text-extracted (5.1, 5.3, 5.4 read in full); comments read from the Docs API JSON. Round counts, status vocabulary, data-validation coverage and ID sequences were recomputed from the sheets.
+
+### D1. Rule table (before in section B, now)
+
+| # | Rule | Before | Now | Evidence now |
+|---|---|---|---|---|
+| R1 | Sheet order | PASS | PASS | Cover, Test Cases, Test Statistics, 17 modules |
+| R2 | Names match | PASS | PASS | no unknown sheet name in Test Cases col D |
+| R3 | Cover fields | PASS | PASS | B2, A4:F6 as before; F5 date `d/m/yyyy`; F6 `1.0.0` |
+| R4 | Document code | PARTIAL | PASS | Cover!B6 `DFOI_v1.0`; Test Statistics!C5 `=Cover!B6` |
+| R5 | Record-of-change header | PASS | PASS | Cover!A10:F10 |
+| R6 | Version format | FAIL | PASS | B11:B27 bare `0.0.1 ... 0.3.1, 1.0.0`, strictly ascending, a single `1.0.0` row (B27) |
+| R7 | Dates ascending, one per sprint | PARTIAL | PARTIAL | ascending and real dates; still 3 rows on 27/11 (A21:A23) and 3 on 08/12 (A25:A27) |
+| R8 | A/D/M codes | PARTIAL | PASS | D25:D26 `A,D,M`; D27 `M` |
+| R9 | Reference = people, short change item | PARTIAL | PARTIAL | F25:F26 people; F11:F24 and F27 still file/branch paths; E11:E27 are long paragraphs |
+| R10 | Test Cases title/meta | PARTIAL | PARTIAL | title still at B1 (ref D1); D3 `=Cover!B4`, D4 `=Cover!B5` fine |
+| R11 | Environment block | FAIL | PASS | Test Cases!D5 has 7 numbered items (Client, Backend, Database "migrations up to 187", Mail, Build, Tools, Automated rows); no "001-016" or "14 widget tests" |
+| R12 | List header | PASS | PASS | B8:F8 |
+| R13 | No continuous, fields filled | FAIL | PASS | B9:B138 = 1.0 ... 130.0 in sequence, 130 rows, no empty field |
+| R14 | Sheet Name valid | PASS | PASS | all 130 rows point to existing sheets |
+| R15 | Statistics header | PASS | PASS | B1, C3:G5 (C5 now linked), Notes C6 |
+| R16 | Table header | PASS | PASS | B10:H10 |
+| R17 | Module rows | PASS | PASS | 1.0 ... 17.0 = sheet names |
+| R18 | Formula-driven from module sheet | PARTIAL | PARTIAL | D11:G27 still nested `IF(COUNTIF(L..)...)` with per-sheet hard-coded ranges (`$L$12:$L$997`, `$L$12:$L$1004`, `$L$12:$L$990`); H11:H27 `=Sheet!B4` fine; values correct |
+| R19 | Totals row | PASS | PASS | row 28 `SUM`: 858 / 0 / 0 / 1 / 859 |
+| R20 | Rate labels | PARTIAL | PARTIAL | `Test Execution Rate`, `Test Pass Rate` in C30/C31 (ref D, trailing space); values E, "%" F |
+| R21 | Execution formula | PASS | PASS | E30 `=(D28+E28)*100/(H28-G28)` = 100 |
+| R22 | Pass formula | FAIL | PASS | E31 `=IF((H28-G28)=0,0,D28*100/(H28-G28))` = 100, same definition as the reference |
+| R23 | No N/A/B block | PASS | PASS | none on Test Statistics |
+| R24 | One fixed round | PARTIAL | PARTIAL | still "latest round with results" per module (nested IF); equals Round 3 today |
+| R25 | Module header block | PARTIAL | PARTIAL | B4 is now a `COUNTIF(...,"TC-*")` formula on all 17 sheets (was typed on 7); but ranges differ (`$A$12:$A$1000`, `$A$12:$A$989`, `$A$11:$A$956` AI Schedule, `$A$12:$A$995`) and Pharmacist Work!B2 is not equal to the sheet name |
+| R26 | Round rows count own column | PASS | PASS | rows 6/7/8 use F/I/L; recomputed totals R1 802/55/1/1, R2 808/50/0/1, R3 858/0/0/1 equal Cover!E27, Test Statistics and Report 5 5.4 |
+| R27 | Header row 10 | PASS | PASS | |
+| R28 | Group sub-headers | PASS | PASS | |
+| R29 | ID format and order | PARTIAL | PARTIAL | unique and in sequence on 15 sheets; Consultation (129 IDs, numbers up to 130; jumps 32->127, 129->33, 43->130) and Admin Management (98 IDs; jumps 21->95, 97->22, 34->98) still out of order |
+| R30 | Status vocabulary + validation | PARTIAL | PASS | 2,577 status cells all in {Passed, Failed, Pending, N/A}; every test-case row's F/I/L is covered by a `$R$2:$R$5` validation on all 17 sheets (recomputed: 0 uncovered) |
+| R31 | Dates and tester | FAIL | PARTIAL | format `d/m/yyyy` everywhere; no status text left in date/tester columns (scan found none; Authentication!H65, AI Schedule!G30:H33, Medication Management!H62 are clean of status words). Still 21 result cells with missing tester or date: Authentication TC-AUTH-45 (R1 tester), Medication Management TC-MED-46 (R1 tester), Health Record TC-HR-05..17 (13 rows, R2 date and tester), Vitals Tracking TC-VIT-43/44 (R3 date), AI Schedule TC-AIS-17..20 (R1 date and tester). Tester is `ThinhPH` on 15 sheets, `PhuLM` only in 33 Medication cells |
+| R32 | Three rounds populated | PASS | PASS | counts above |
+| R33 | Numbered steps | not scanned | not scanned | sampled only (TC-SUB-10, TC-SUB-25 read fine) |
+
+Tally before: PASS 16, PARTIAL 11, FAIL 5, not scanned 1.
+Tally now: **PASS 23, PARTIAL 9, FAIL 0, not scanned 1** (33 rules).
+
+### D2. Specific checks asked for
+- Pass Rate = P*100/(Total-N/A): workbook E31 yes. Report 5: R1 93.47% (802/858), R2 94.17%, R3 100%; unit 99.66% (1188/1192); overall 99.80% (2046/2050). All arithmetic verified. PASS.
+- Cover: bare versions, one 1.0.0 row, E27 round totals 802/808/858 with 55 / 50 / 0 Failed, 1 Pending in R1, 1 N/A, document code `DFOI_v1.0`, dates `d/m/yyyy`. PASS. Test Statistics!C5 = Cover!B6: confirmed.
+- Test Cases No 1-130 continuous; B4 COUNTIF on all 17 module tabs; misplaced statuses cleared; D5 refreshed: confirmed (see R11, R13, R25, R31).
+- TC-SUB-22 N/A (all three rounds N/A, note in O35); TC-SUB-10 and TC-SUB-25 mention VNPay / VietQR(PayOS) only, no MoMo: confirmed.
+- Test Statistics sub total: 858 / 0 / 0 / 1 / 859 (D28:H28 cached values). Confirmed.
+- Report 5: 5.1 Round 3 row `859 / 858 / 0 / 0 / 1` = workbook; 5.3 rows 1-17 and Sub total `859 / 858 / 0 / 0 / 1` = Test Statistics D11:H27 (Consultation 129, Subscription 55/54/0/0/1, Admin 98 ...); 5.4 per-module rows and Total `802/55/1/1`, `808/50/0/1`, `858/0/0/1` = recount of each sheet's rows 6-8. PASS. Unit rows 5.1: 256 + 936 = 1,192; 256 + 932 = 1,188; 4 Pending; case-type table 442 + 443 + 307 = 1,192.
+- Report 5 minor leftovers: 5.3 headers read `Execution Rate` / `Pass Rate` (workbook `Test Execution Rate` / `Test Pass Rate`); 5.1 still contains the sentence "The workbook calls Pending cases Untested." although the workbook column is `Pending` (Test Statistics!F10 and every module tab). PARTIAL.
+
+### D3. Comment [a] in 5.1
+Only one comment exists in the doc (status OPEN, author phú lương Minh, created 2026-12-08T02:51Z, anchor `kix.yeqq7naa8trl`). Text, verbatim: **"không khớp số test cases ở table và conclusion"** (the test-case numbers in the table and the conclusion do not match). Its quoted anchor is the OLD 5.1 content: table Unit 1,136 / 1,135 / 1 / 0, System 847 / 830 / 6 / 11, Overall 1,983 / 1,965 / 7 / 11, and the conclusion "Overall, 1,983 of 1,983 test cases passed. Ten of the 17 modules passed every test case; ..." (the old sentence said 1,983 passed although the table said 1,965 passed and 7 failed).
+
+Today's 5.1 (compared count by count):
+- Table: Unit 1,192 / 1,188 / 0 / 4 / 0; Mobile 256 / 256; Backend 936 / 932 / 0 / 4; System 859 / 858 / 0 / 0 / 1; Overall 2,051 / 2,046 / 0 / 4 / 1.
+- Conclusion: "Overall, 2,046 of 2,051 test cases passed, none failed, 1 is N/A (TC-SUB-22) and 4 are Pending; all 4 Pending are unit cases in FE-79". 2,046 / 2,051 / 0 / 1 / 4 all equal the Overall row; 1,192 + 859 = 2,051 and 1,188 + 858 = 2,046.
+- 5.2 sentence "1,192 unit test cases ... 1,188 passed ... 4 Pending, all in FE-79" equals the Unit row.
+
+Verdict: the mismatch is **no longer true**; table and conclusion agree on every count. The comment is stale but still OPEN and its anchored text no longer exists in that form, so it can be resolved. Also removed: the old "Ten of the 17 modules..." sentence.
+
+### D4. "MoMo" in the Test Report workbook (every cell of every tab, case-insensitive)
+- Cover!E20 (history row v0.1.5, 17/11): "VNPay / MoMo / PayOS" in the description of the original Subscription sheet. Historical record, expected to stay.
+- Cover!E27 (v1.0.0): "MoMo removed from 'Subscription & Payment' ..." explanation of the change. Expected.
+- Test Cases!F114 (pre-condition of the Subscription function): "(the app offers no MoMo option; TC-SUB-22 is N/A)". Expected.
+- Subscription & Payment!B35, C35, D35: the TC-SUB-22 case itself (title, procedure, expected result with MoMo) kept deliberately, status N/A in all three rounds.
+- Subscription & Payment!O34 (note of the neighbouring TC-SUB-21): names an automated test in which the word MoMo appears (a test-name fragment such as `isPaymentReturn...`); and O35: "N/A: MoMo is not offered in the app".
+- Nothing in TC-SUB-10 / TC-SUB-25. Report 5 mentions MoMo only in the change-log line and in the 5.3 note.
+
+### D5. Remaining items
+- R7 PARTIAL: Cover has several same-day rows (27/11 x3, 08/12 x3).
+- R9 PARTIAL: Cover!F11:F24, F27 are file/branch paths; E11:E27 long paragraphs.
+- R10 PARTIAL: Test Cases title at B1, ref at D1 (cosmetic).
+- R18 / R24 PARTIAL: Test Statistics uses nested latest-round IF with hard-coded ranges, not a plain Round 3 INDIRECT.
+- R20 PARTIAL: rate labels in col C without trailing space (ref col D).
+- R25 PARTIAL: B4 COUNTIF ranges differ per sheet (AI Schedule starts at row 11); Pharmacist Work!B2 differs from the sheet name.
+- R29 PARTIAL: Consultation and Admin Management test-case IDs out of numeric order (Consultation reaches 130 with 129 cases).
+- R31 PARTIAL: 21 result cells without tester or date (Authentication 1, Medication Management 1, Health Record 13, Vitals Tracking 2, AI Schedule 4); almost every row has the single tester ThinhPH.
+- R33 not individually scanned.
+- Report 5: 5.3 column names (`Execution Rate`/`Pass Rate` vs `Test ...`), stale sentence "The workbook calls Pending cases Untested.", comment [a] still open.
