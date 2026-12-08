@@ -516,7 +516,7 @@ Expected: all green. Record in the map: TC counts per family group (N/A/B split 
 **Files:**
 - Modify: `D:\Claudecode-android\drfamilyoi-backend-java\src\test\java\com\dfoi\drfamilyoi\controller\ConsultationJobControllerTest.java`
 
-- [ ] **Step 1: Add four tests** before the final `}` of the class:
+- [x] **Step 1: Add four tests** before the final `}` of the class:
 
 ```java
     @Test void secretIsCaseSensitive() {
@@ -549,14 +549,14 @@ Expected: all green. Record in the map: TC counts per family group (N/A/B split 
     }
 ```
 
-- [ ] **Step 2: Run**
+- [x] **Step 2: Run**
 
 Run: `./mvnw -q test -Dtest=ConsultationJobControllerTest`
 Expected: `Tests run: 6, Failures: 0`.
 
-- [ ] **Step 3: Mutation check** — in `ConsultationJobController` temporarily compare with `equalsIgnoreCase`; `secretIsCaseSensitive` must fail; revert (`git checkout src/main`).
+- [x] **Step 3: Mutation check** — in `ConsultationJobController` temporarily compare with `equalsIgnoreCase`; `secretIsCaseSensitive` must fail; revert (`git checkout src/main`).
 
-- [ ] **Step 4: Commit** `git add src/test && git commit -m "test(jobs): cover secret handling and repeat calls of the consultation sweep job"`; update memory.
+- [x] **Step 4: Commit** `git add src/test && git commit -m "test(jobs): cover secret handling and repeat calls of the consultation sweep job"`; update memory.
 
 ---
 
@@ -565,7 +565,7 @@ Expected: `Tests run: 6, Failures: 0`.
 **Files:**
 - Modify: `src/test/java/com/dfoi/drfamilyoi/service/PharmacistDutyReminderServiceTest.java` (exists on `origin/dev`)
 
-- [ ] **Step 1: Add four tests** (imports already present; add `import static org.mockito.Mockito.never;` and `import static org.mockito.Mockito.verifyNoInteractions;`):
+- [x] **Step 1: Add four tests** (imports already present; add `import static org.mockito.Mockito.never;` and `import static org.mockito.Mockito.verifyNoInteractions;`):
 
 ```java
     private static tools.jackson.databind.JsonNode rows(String json) {
@@ -613,16 +613,16 @@ Expected: `Tests run: 6, Failures: 0`.
     }
 ```
 
-- [ ] **Step 2: Run** `./mvnw -q test -Dtest=PharmacistDutyReminderServiceTest` — Expected `Tests run: 5, Failures: 0`.
-- [ ] **Step 3: Mutation check** — in the service change `!Instant.now().isBefore(expiresAt)` to `false`; `aReminderThatExpiresRightNowIsSkipped` and the original test must fail; revert.
-- [ ] **Step 4: Full backend run + commit**
+- [x] **Step 2: Run** `./mvnw -q test -Dtest=PharmacistDutyReminderServiceTest` — Expected `Tests run: 5, Failures: 0`.
+- [x] **Step 3: Mutation check** — in the service change `!Instant.now().isBefore(expiresAt)` to `false`; `aReminderThatExpiresRightNowIsSkipped` and the original test must fail; revert.
+- [x] **Step 4: Full backend run + commit**
 
 ```bash
 ./mvnw -q test; grep -h "Tests run:" target/surefire-reports/*.txt | awk -F'[:,]' '{r+=$2; f+=$4} END {print "run="r" failed="f}'
 git add src/test && git commit -m "test(duty-reminder): cover empty claim, refused push, malformed row and boundary expiry"
 ```
 Expected: `run=<baseline+7> failed=0` (+3 from Task 5, +4 from Task 4). Record the new backend total.
-- [ ] **Step 5: Update memory.** Recompute the unit TC total: `1,154 + (F34 +4) + family adds + 4 + 4` — use the **runner/sheet counts**, not this formula, in the map.
+- [x] **Step 5: Update memory.** Recompute the unit TC total: `1,154 + (F34 +4) + family adds + 4 + 4` — use the **runner/sheet counts**, not this formula, in the map.
 
 ---
 
