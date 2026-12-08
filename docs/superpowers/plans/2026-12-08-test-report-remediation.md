@@ -689,15 +689,15 @@ Test Pass Rate      = Passed/(Passed+Failed)         -> =C<sub>/(C<sub>+D<sub>)
 
 Tools: `mcp__claude_ai_Google_Docs__read_doc`, `update_doc`.
 
-- [ ] **Step 1: Read the whole doc** and list every number and every `Flutter` / `Spring Boot` / `SEP490_SP26` occurrence.
-- [ ] **Step 2: Rewrite** (numbers only from Tasks 7–8):
+- [x] **Step 1: Read the whole doc** and list every number and every `Flutter` / `Spring Boot` / `SEP490_SP26` occurrence.
+- [x] **Step 2: Rewrite** (numbers only from Tasks 7–8):
   - **II.5.1 / II.5.3** table columns: `Total | Passed | Failed | Pending | N/A | Execution Rate | Pass Rate` (one row per module + total). Delete the "1,983 of 1,983" sentence and the "failures are concentrated in five modules" sentence; write one sentence generated from the final table.
   - **II.5.4** three-round table (from Task 8 Step 3) for all 17 modules.
   - **II.5.5** rename to `Key Defects Found & Resolved Across Test Rounds`; for each of the 7 defects add root cause + fix + the round it passed (read the Failed rows of the Test Report workbook, do not invent).
   - **II.5.7 AI & RAG Safety Evaluation** (new): include `SafetyRulesTest` and the AI benchmark **only with numbers re-run now** (Step 3).
   - **Record of Changes**, **II.2.3**, **II.5.2**: framework strings from Task 1 Step 3.
   - **II.4**: file names `SE_24_SEP490_FA26_DrFamilyOi_Report5_Unit Test.xlsx` and `…_Test Report.xlsx`.
-- [ ] **Step 3: Re-run the AI numbers**
+- [x] **Step 3: Re-run the AI numbers**
 
 ```bash
 cd /d/Claudecode-android/drfamilyoi-backend-java
@@ -705,7 +705,7 @@ cd /d/Claudecode-android/drfamilyoi-backend-java
 grep -h "Tests run:" target/surefire-reports/*SafetyRulesTest.txt
 ```
 Expected: `Tests run: 68` (14+16+22+16). The 159-run benchmark is `scripts/ai/demo-eval.mjs` in the mobile repo (needs a live backend + Gemini key) — if it cannot run, write the section with the SafetyRules result only and say the benchmark was not re-run.
-- [ ] **Step 4: Update memory.**
+- [x] **Step 4: Update memory.**
 
 ---
 
