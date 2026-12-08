@@ -102,3 +102,20 @@ Safety copy: `DFOI_Unit Test_backup_task7_2026-12-08` (Drive id 1H_6CJ8y0nQZU02w
 | Sub total Total TCs | 1,192 |
 | Issue Date (Cover and Statistics) | 12/8/2026 |
 | Document Code / Version | DFOI_Unit Test_v1.0 / 1.0.0 (Cover record row v1.0.0 added) |
+
+## Counts after Task 11d (traceability pass, 08/12/2026)
+
+Backups: Unit Test `17mWrulWEQnWmyMSCvvvRtofYjF5pKYQwiH4C7xKTXuk`, Test Report `1kyXdCIyQp-Kuuqga7Qd00mXtqhBltRlxLbFnDQJ3SJ4`, Report 5 `16bLvy9HK3WsaqHyiHCKCiSDA8EzLxkE1GmAdUsVnAW8`.
+
+| | Value |
+|---|---|
+| Function tabs = Functions rows = Statistics rows | 117 / 117 / 117 |
+| Sub total Passed / Failed / Untested | 1,188 / 0 / 4 (all 4 in F145) |
+| Sub total N / A / B | 442 / 443 / 307 (sum 1,192) |
+| Sub total Total TCs | 1,192 |
+| Test Execution Rate = (Passed+Failed)/Total | 99.66 % |
+| Test Pass Rate = Passed/(Passed+Failed) | 100.00 % |
+| Tabs with a "Test (traceability)" row (12 mobile + F148 + F169) | F43 row 117, F44 row 29, Vitals row 123, F49 row 33, F77 row 36, F78 row 31, MedicationPlanService row 92, F148 row 101, F169 row 46 (plus the tabs done earlier) |
+| Functions!H re-cited | rows 11, 14, 15, 27, 28, 29, 30, 33, 34, 35, 91, 110 |
+| Mobile tests added in this effort | 57 family + 23 pharmacist / rules / feedback / vitals / dosage = 80; backend +8 (F120, F188) = 88 |
+| Backend `./mvnw test` | 960 / 960 |
