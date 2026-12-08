@@ -47,7 +47,7 @@ Commit rules (user memory): English messages, author KhoaDVA, **no** `Co-Authore
 
 **Files:** none (git only)
 
-- [ ] **Step 1: Mobile branch for docs + tests**
+- [x] **Step 1: Mobile branch for docs + tests**
 
 ```bash
 cd /d/Claudecode-android/drfamilyoi-merge-pharmacist
@@ -56,7 +56,7 @@ git switch -c test/report5-remediation mobile/dev
 ```
 Expected: `Switched to a new branch 'test/report5-remediation'`. (The spec/plan commit lives on `docs/test-report-remediation`; cherry-pick it: `git cherry-pick docs/test-report-remediation`.)
 
-- [ ] **Step 2: Backend branch from the real `dev`**
+- [x] **Step 2: Backend branch from the real `dev`**
 
 ```bash
 cd /d/Claudecode-android/drfamilyoi-backend-java
@@ -66,7 +66,7 @@ git ls-files src/test | grep -c "Test.java"
 ```
 Expected: a count near 91 (workbook says 91 test classes) and `PharmacistDutyReminderServiceTest.java` present: `git ls-files | grep DutyReminderServiceTest`.
 
-- [ ] **Step 3: Update memory** (protocol above): Task 0 done; note the backend test-class count in the log.
+- [x] **Step 3: Update memory** (protocol above): Task 0 done; note the backend test-class count in the log.
 
 ---
 
@@ -74,7 +74,7 @@ Expected: a count near 91 (workbook says 91 test classes) and `PharmacistDutyRem
 
 **Files:** none (writes numbers into memory + the map in Task 2)
 
-- [ ] **Step 1: Mobile**
+- [x] **Step 1: Mobile**
 
 ```bash
 cd /d/Claudecode-android/drfamilyoi-merge-pharmacist
@@ -83,7 +83,7 @@ flutter test --reporter expanded 2>&1 | tail -n 5
 Expected last line: `+<N>: All tests passed!` or `+<N> -<M>: Some tests failed.` Record N and M.
 Note: the workbook counts **unit functions' TCs**, not this total (finding R5). Record it only as a reference.
 
-- [ ] **Step 2: Backend**
+- [x] **Step 2: Backend**
 
 ```bash
 cd /d/Claudecode-android/drfamilyoi-backend-java
@@ -92,7 +92,7 @@ grep -h "Tests run:" target/surefire-reports/*.txt | awk -F'[:,]' '{r+=$2; f+=$4
 ```
 Expected: `run=935 failed=0 errors=0 skipped=0` (workbook v0.0.9 claims 935/935). If different, **the new number wins**; log the difference in the issues file.
 
-- [ ] **Step 3: Verify the report's version claims (decision D3)**
+- [x] **Step 3: Verify the report's version claims (decision D3)**
 
 ```bash
 grep -n "^  sdk:\|flutter:" /d/Claudecode-android/drfamilyoi-merge-pharmacist/pubspec.yaml | head -3
@@ -101,7 +101,7 @@ flutter --version | head -1
 ```
 Write the verified strings (e.g. `Flutter 3.41+ (Dart 3.11+)`, `Spring Boot 4.0.x`) into the progress file. Use them in Tasks 7–9.
 
-- [ ] **Step 4: Update memory** and commit nothing.
+- [x] **Step 4: Update memory** and commit nothing.
 
 ---
 
@@ -110,7 +110,7 @@ Write the verified strings (e.g. `Flutter 3.41+ (Dart 3.11+)`, `Spring Boot 4.0.
 **Files:**
 - Create: `docs/qa/2026-12-08-unit-test-sheet-map.md`
 
-- [ ] **Step 1: Write the map** with exactly this content (extend the TC counts after Tasks 3–5):
+- [x] **Step 1: Write the map** with exactly this content (extend the TC counts after Tasks 3–5):
 
 ````markdown
 # Unit Test sheet map (target structure, 08/12/2026)
