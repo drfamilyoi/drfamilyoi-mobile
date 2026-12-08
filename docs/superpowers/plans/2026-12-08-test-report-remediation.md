@@ -744,3 +744,14 @@ Audit result: about 118 mobile + 30 backend "Passed" TCs have no 1:1 test behind
 - [ ] **11c (backend tests, haiku→sonnet if blocked):** FE-81 (42 TCs vs 14 cited tests — `LicenceIssuedOnAndNoExpiryTest` has 29 tests, re-cite first) and FE-100 (`FcmMessageTest` does not exist: re-cite to the real FCM tests or write 2).
 - [x] **11d (workbook + doc, sonnet):** update every touched tab's UTCID descriptions/Source lines from the traceability doc; TCs that still have no test become `Untested` (shown as Pending in Report 5); rebuild Statistics; relabel the Unit Test coverage block `Test Execution Rate` / `Test Pass Rate` (formulas: (Passed+Failed)/(Total−Untested) and Passed/(Passed+Failed)); then refresh every number in Report 5 §5.1/5.2 and the Cover rows of both workbooks.
 - [x] **11e:** rerun `flutter test` (cited files + full suite) and `./mvnw test`; fill the Task 10 cross-check table; update memory; ask the user before any push.
+
+---
+
+## Revision 08/12 afternoon — Task 12: conform to the Petties reference templates
+
+Source: `docs/qa/2026-12-08-petties-conformance-unit-test.md` (36 checks: 19 PASS / 11 PARTIAL / 6 FAIL) and `docs/qa/2026-12-08-petties-conformance-test-report.md` (33 rules: 16 / 11 / 5). Rule: where the BA report and Petties disagree, **Petties wins**. User chose all four groups. One editor per artifact; fresh backup before each.
+
+- [ ] **12a Unit Test workbook (sonnet):** rates back to Petties ("Test coverage" = (P+F)*100/Total, "Test successful coverage" = P*100/Total); Cover clean-up (bare versions, one 1.0.0 row, remove empty history rows v0.1.5/v0.2.1–v0.2.4, same document code everywhere); one date format d/m/yyyy for Executed Date; stale text (F145 "F146" source, F43 refs to F36/F37); then rename all 117 function tabs + `Functions!D/E` + tab `C2` to the Petties FE-nn scheme.
+- [ ] **12b Test Report workbook (sonnet, parallel with 12a):** Pass Rate = P*100/(Total−N/A); Cover clean-up (bare versions, one 1.0.0 row, fix E28 to 802/808/858, A,D,M legend, same document code); dates d/m/yyyy; Test Cases "No" renumbered + B60; B4 = COUNTIF on the 7 typed sheets; move misplaced status words (Authentication!H65, AI Schedule!G30:H33, Medication Management!H62); refresh Test Cases!D5 environment; list (do not invent) missing R2/R3 dates.
+- [ ] **12c Report 5 (sonnet, after 12a+12b):** rate definitions and values = Petties (unit 99.66% / 99.66%; system R1 Pass 93.47%, R2 94.17%, R3 100%; overall per the same formulas), column names matching the workbooks, function codes FE-nn.
+- [ ] **12d verify:** re-run both conformance checks read-only; update memory; ask before push.
