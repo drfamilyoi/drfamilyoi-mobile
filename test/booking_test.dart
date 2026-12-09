@@ -252,6 +252,76 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  Widget s51(FakeBookings repo) => app('s51', null, S51Bookings(repository: repo,
+      consultations: fixtures.FakeConsultations()..value = fixtures.detail(ConsultationStatus.active),
+      workspace: ConsultationApi(client: MockClient((_) async => json([])), accessToken: () => 'tok')));
+
+  testWidgets('S51 cancels a paid booking after saying what comes back', (tester) async {
+    final repo = FakeBookings()
+      ..items = [booking(BookingStatus.confirmed, canCancel: true, canReschedule: true,
+          paymentStatus: 'PAID', paymentAmountVnd: 60000)];
+    await tester.pumpWidget(s51(repo));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huỷ lịch'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('hoàn đủ 60.000₫'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cancel-confirm')));
+    await tester.pumpAndSettle();
+    expect(repo.cancels, [(bookingId, '')]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S51 moves an unanswered request to another free slot and shows the deadline', (tester) async {
+    final repo = FakeBookings()..items = [booking(BookingStatus.requested, canCancel: true, canReschedule: true)];
+    await tester.pumpWidget(s51(repo));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Dược sĩ trả lời trước 08:00 15/10/2026'), findsOneWidget);
+    expect(find.text('Rút yêu cầu'), findsOneWidget);
+    await tester.tap(find.text('Đổi giờ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('change-slot-2026-10-14T11:00:00+07:00')));
+    await tester.pumpAndSettle();
+    expect(repo.slotCalls, [fixtures.pharmacist]);
+    expect(repo.reschedules, [(bookingId, '2026-10-14T11:00:00+07:00')]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S51 shows a pharmacist proposal next to the current time and accepts it', (tester) async {
+    final proposal = BookingProposal(
+        id: 'p1', proposedBy: 'PHARMACIST',
+        startsAt: DateTime.parse('2026-10-16T09:00:00+07:00'),
+        endsAt: DateTime.parse('2026-10-16T09:30:00+07:00'),
+        expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'));
+    final repo = FakeBookings()
+      ..items = [booking(BookingStatus.confirmed, canCancel: true, canReschedule: true, proposal: proposal)];
+    await tester.pumpWidget(s51(repo));
+    await tester.pumpAndSettle();
+    expect(find.text('Đang đề nghị đổi giờ'), findsOneWidget);
+    expect(find.textContaining('Dược sĩ đề nghị chuyển sang 09:00 16/10/2026'), findsOneWidget);
+    expect(find.text('Đổi giờ'), findsNothing);
+    await tester.tap(find.text('Đồng ý giờ mới'));
+    await tester.pumpAndSettle();
+    expect(repo.answers, [(bookingId, true)]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('S51 history: pharmacist cancel shows who, the refund and a rebook button', (tester) async {
+    final repo = FakeBookings()
+      ..items = [booking(BookingStatus.cancelled, reason: 'Ốm', cancelledBy: 'PHARMACIST',
+          paymentStatus: 'REFUND_PENDING', paymentAmountVnd: 60000)];
+    await tester.pumpWidget(s51(repo));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lịch sử'));
+    await tester.pump();
+    expect(find.textContaining('Dược sĩ đã huỷ'), findsOneWidget);
+    expect(find.textContaining('Đang hoàn 60.000₫'), findsOneWidget);
+    expect(find.text('Lý do: Ốm'), findsOneWidget);
+    await tester.tap(find.text('Đặt lịch khác'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('route s55'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('change pushes route by role like BOOKING_CANCELLED', () {
     expect(bookingChangePushes, {'BOOKING_CHANGE_PROPOSED', 'BOOKING_CHANGE_ACCEPTED', 'BOOKING_CHANGE_DECLINED'});
     for (final type in bookingChangePushes) {
