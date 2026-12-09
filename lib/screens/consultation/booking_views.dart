@@ -1437,7 +1437,11 @@ class _S51State extends State<S51Bookings>
           ? 'Chưa có thời điểm kết thúc'
           : '$timeLabel ${bookingHour(entry.date!)}',
       topic: session?.topic ?? booking!.topic,
-      label: session != null ? 'Đã kết thúc' : bookingLabel(booking!),
+      label: session != null
+          ? 'Đã kết thúc'
+          : booking!.status == BookingStatus.confirmed && !booking.closed && !booking.missed
+          ? 'Đã qua giờ hẹn'
+          : bookingLabel(booking),
       bad:
           booking?.status == BookingStatus.rejected ||
           booking?.status == BookingStatus.cancelled ||

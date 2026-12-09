@@ -252,6 +252,25 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  testWidgets('p46 Confirmed hides visits that are over; Closed shows them as missed', (tester) async {
+    final repo = FakeBookings()
+      ..items = [
+        booking(BookingStatus.confirmed, id: 'live'),
+        booking(BookingStatus.confirmed, id: 'over', closed: true, missed: true),
+      ];
+    await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Đã xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('booking-live')), findsOneWidget);
+    expect(find.byKey(const ValueKey('booking-over')), findsNothing);
+    await tester.tap(find.text('Đã đóng'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('booking-over')), findsOneWidget);
+    expect(find.text('Không ai vào phiên'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('p47 cancels a confirmed booking only with a reason', (tester) async {
     final repo = FakeBookings()
       ..current = booking(BookingStatus.confirmed, canCancel: true, canReschedule: true, role: 'PHARMACIST');

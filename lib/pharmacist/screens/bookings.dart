@@ -192,10 +192,12 @@ class _P46AppointmentsState extends State<P46Appointments>
           ? list
           : await _repo.list(status: BookingStatus.requested, sort: sort);
       if (!mounted || version != _loadVersion || account != Backend.uid) return;
-      final nextItems = list.items;
+      // 188: the server marks a visit that is over as closed; it belongs to "Đã đóng", not "Đã xác nhận".
+      final nextItems = tab == 1 ? list.items.where((b) => !b.closed).toList() : list.items;
       Object signature(Booking b) => (b.id, b.patientName, b.pharmacistName, b.patientAvatarUrl,
           b.topic, b.requestNote, b.status, b.startsAt, b.endsAt,
-          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason);
+          b.createdAt, b.expiresAt, b.decidedAt, b.canJoin, b.sessionId, b.rejectReason,
+          b.closed, b.missed, b.proposal?.startsAt);
       if (_error == null && _pending == pending.items.length && _closedCursor == list.nextCursor &&
           _items != null && listEquals(_items!.map(signature).toList(), nextItems.map(signature).toList())) {
         return;
@@ -222,7 +224,7 @@ class _P46AppointmentsState extends State<P46Appointments>
     }
     // Injected repositories without the HTTP page endpoint.
     final all = await repo.list(sort: sort);
-    final closed = all.items.where((b) => bookingClosed.contains(b.status)).toList();
+    final closed = all.items.where((b) => b.closed).toList();
     final start = cursor == null ? 0 : closed.indexWhere((b) => b.id == cursor) + 1;
     final remaining = closed.skip(start).toList();
     final items = remaining.take(24).toList();
@@ -310,9 +312,12 @@ class _P46AppointmentsState extends State<P46Appointments>
                       ],
                       if (_tab == 2) ...[
                         const SizedBox(height: 6),
-                        booking.status == BookingStatus.rejected
-                            ? Pill.alert(bookingStatusLabel(booking.status))
-                            : Pill.neutral(bookingStatusLabel(booking.status)),
+                        booking.status == BookingStatus.rejected || booking.missed
+                            ? Pill.alert(bookingLabel(booking))
+                            : Pill.neutral(bookingLabel(booking)),
+                      ] else if (booking.proposal != null) ...[
+                        const SizedBox(height: 6),
+                        Pill.neutral(bookingLabel(booking)),
                       ],
                     ],
                   ),
