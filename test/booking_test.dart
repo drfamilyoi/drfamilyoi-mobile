@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:drfamilyoi_mobile_pharmacist/features/auth/push_notification_service.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_api.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/consultation/booking_outcome.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/call_quota.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_api.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_attachments.dart' show NoteAttachmentPicker;
@@ -29,10 +30,23 @@ const bookingId = '55555555-5555-5555-5555-555555555555';
 // 10:00 ngày 14/10 giờ VN.
 final serverNow = DateTime.parse('2026-10-14T03:00:00Z');
 
-Booking booking(BookingStatus status, {bool canJoin = false, String? reason, String id = bookingId}) =>
+Booking booking(BookingStatus status,
+        {bool canJoin = false,
+        String? reason,
+        String id = bookingId,
+        String role = 'PATIENT',
+        bool canCancel = false,
+        bool canReschedule = false,
+        BookingProposal? proposal,
+        String? paymentStatus,
+        int? paymentAmountVnd,
+        String? credit,
+        bool? closed,
+        bool missed = false,
+        String? cancelledBy}) =>
     Booking(
       id: id,
-      role: 'PATIENT',
+      role: role,
       patientId: fixtures.patient,
       patientName: 'Nguyễn Thị Lan',
       pharmacistId: fixtures.pharmacist,
@@ -47,7 +61,23 @@ Booking booking(BookingStatus status, {bool canJoin = false, String? reason, Str
       createdAt: DateTime.parse('2026-10-14T08:00:00+07:00'),
       expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'),
       canJoin: canJoin,
+      canCancel: canCancel,
+      canReschedule: canReschedule,
+      proposal: proposal,
+      paymentStatus: paymentStatus,
+      paymentAmountVnd: paymentAmountVnd,
+      credit: credit,
+      closed: closed,
+      missed: missed,
+      cancelledBy: cancelledBy,
     );
+
+Map<String, dynamic> bookingJson([Map<String, dynamic> extra = const {}]) => {
+      'id': bookingId, 'role': 'PATIENT', 'patientId': fixtures.patient, 'patientName': 'Lan',
+      'pharmacistId': fixtures.pharmacist, 'pharmacistName': 'Mai', 'topic': 'Insulin', 'status': 'CONFIRMED',
+      'startsAt': '2026-10-15T02:00:00Z', 'endsAt': '2026-10-15T02:30:00Z', 'createdAt': '2026-10-14T01:00:00Z',
+      'expiresAt': '2026-10-15T01:00:00Z', 'canJoin': false, ...extra,
+    };
 
 BookingSlot slot(String startsAt) => BookingSlot(
       startsAt,
@@ -56,6 +86,35 @@ BookingSlot slot(String startsAt) => BookingSlot(
     );
 
 class FakeBookings implements BookingRepository {
+  final cancels = <(String, String?)>[];
+  final reschedules = <(String, String)>[];
+  final answers = <(String, bool)>[];
+  final withdraws = <String>[];
+
+  @override
+  Future<Booking> cancel(String id, {String? reason}) async {
+    cancels.add((id, reason));
+    return current = booking(BookingStatus.cancelled, reason: reason, role: current.role);
+  }
+
+  @override
+  Future<Booking> reschedule(String id, String startsAt) async {
+    reschedules.add((id, startsAt));
+    return current;
+  }
+
+  @override
+  Future<Booking> answerChange(String id, {required bool accept}) async {
+    answers.add((id, accept));
+    return current;
+  }
+
+  @override
+  Future<Booking> withdrawChange(String id) async {
+    withdraws.add(id);
+    return current;
+  }
+
   final slotCalls = <String>[];
   final creates = <(String, String, String, String?)>[];
   final lists = <(BookingStatus?, String)>[];
@@ -193,6 +252,59 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  test('Booking reads change, outcome and closed fields; old payloads default safely', () {
+    final b = Booking.fromJson(bookingJson({
+      'missed': true, 'closed': true, 'canCancel': false, 'canReschedule': false,
+      'payment': {'status': 'REFUND_PENDING', 'amountVnd': 60000}, 'credit': null,
+      'proposal': {
+        'id': 'p1', 'startsAt': '2026-10-16T02:00:00Z', 'endsAt': '2026-10-16T02:30:00Z',
+        'expiresAt': '2026-10-15T01:00:00Z', 'proposedBy': 'PATIENT',
+      },
+    }));
+    expect((b.missed, b.closed, b.paymentStatus, b.paymentAmountVnd, b.proposal!.proposedBy),
+        (true, true, 'REFUND_PENDING', 60000, 'PATIENT'));
+    expect(bookingLabel(b), 'Không ai vào phiên');
+    expect(bookingMoneyOutcome(b), 'Đang hoàn 60.000₫ về phương thức thanh toán ban đầu.');
+    final old = Booking.fromJson(bookingJson({'status': 'REJECTED'}));
+    expect((old.closed, old.canCancel, old.proposal, old.missed), (true, false, null, false));
+  });
+
+  test('cancel consequence says what the person cancelling gets back', () {
+    expect(bookingCancelConsequence(booking(BookingStatus.confirmed, paymentStatus: 'PAID', paymentAmountVnd: 60000)),
+        contains('hoàn đủ 60.000₫'));
+    expect(bookingCancelConsequence(booking(BookingStatus.confirmed, credit: 'HELD')), contains('trả lại ngay'));
+    expect(bookingCancelConsequence(booking(BookingStatus.confirmed)), contains('không tính phí'));
+    expect(bookingCancelConsequence(booking(BookingStatus.confirmed, role: 'PHARMACIST')), startsWith('Bệnh nhân'));
+  });
+
+  test('change calls hit the booking change endpoints with minimal bodies', () async {
+    final sent = <http.Request>[];
+    final repo = HttpBookingRepository(
+      client: MockClient((req) async {
+        sent.add(req);
+        return json({'code': 0, 'message': 'OK', 'data': {'booking': bookingJson()}});
+      }),
+      baseUrl: Uri.parse('https://be.test'),
+      identity: () => const ConsultationIdentity(fixtures.patient, 'tok'),
+    );
+    await repo.cancel(bookingId, reason: '  ');
+    await repo.reschedule(bookingId, '2026-10-16T09:00:00+07:00');
+    await repo.answerChange(bookingId, accept: false);
+    await repo.withdrawChange(bookingId);
+    expect([for (final r in sent) r.url.path], [
+      '/api/v1/bookings/$bookingId/cancel',
+      '/api/v1/bookings/$bookingId/reschedule',
+      '/api/v1/bookings/$bookingId/reschedule/answer',
+      '/api/v1/bookings/$bookingId/reschedule/withdraw',
+    ]);
+    expect([for (final r in sent) jsonDecode(r.body)], [
+      {'reason': null},
+      {'startsAt': '2026-10-16T09:00:00+07:00'},
+      {'accept': false},
+      {},
+    ]);
+  });
+
   testWidgets('short closed list can fetch its next page using Tải thêm', (tester) async {
     final repo = PagedClosedBookings();
     await tester.pumpWidget(app('p46', null, P46Appointments(repository: repo)));
