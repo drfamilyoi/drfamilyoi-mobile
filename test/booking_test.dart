@@ -252,6 +252,57 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  testWidgets('p47 cancels a confirmed booking only with a reason', (tester) async {
+    final repo = FakeBookings()
+      ..current = booking(BookingStatus.confirmed, canCancel: true, canReschedule: true, role: 'PHARMACIST');
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huỷ lịch hẹn'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bệnh nhân được hoàn đủ'), findsOneWidget);
+    final confirm = find.byKey(const ValueKey('cancel-confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byKey(const ValueKey('cancel-reason')), 'Ốm');
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(repo.cancels, [(bookingId, 'Ốm')]);
+    expect(find.text('Lý do huỷ: Ốm'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p47 offers another time from its own free slots', (tester) async {
+    final repo = FakeBookings()..current = booking(BookingStatus.requested, canReschedule: true, role: 'PHARMACIST');
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.text('Xác nhận'), findsOneWidget);
+    await tester.tap(find.text('Đề nghị giờ khác'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('change-slot-2026-10-14T11:00:00+07:00')));
+    await tester.pumpAndSettle();
+    expect(repo.reschedules, [(bookingId, '2026-10-14T11:00:00+07:00')]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('p47 answers a patient proposal', (tester) async {
+    final proposal = BookingProposal(
+        id: 'p1', proposedBy: 'PATIENT',
+        startsAt: DateTime.parse('2026-10-16T09:00:00+07:00'),
+        endsAt: DateTime.parse('2026-10-16T09:30:00+07:00'),
+        expiresAt: DateTime.parse('2026-10-15T08:00:00+07:00'));
+    final repo = FakeBookings()
+      ..current = booking(BookingStatus.confirmed, canCancel: true, canReschedule: true, role: 'PHARMACIST',
+          proposal: proposal);
+    await tester.pumpWidget(app('p47', bookingId, P47BookingRequest(repository: repo)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bệnh nhân đề nghị chuyển sang 09:00 16/10/2026'), findsOneWidget);
+    expect(find.text('Đề nghị giờ khác'), findsNothing);
+    await tester.tap(find.text('Giữ giờ cũ'));
+    await tester.pumpAndSettle();
+    expect(repo.answers, [(bookingId, false)]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   Widget s51(FakeBookings repo) => app('s51', null, S51Bookings(repository: repo,
       consultations: fixtures.FakeConsultations()..value = fixtures.detail(ConsultationStatus.active),
       workspace: ConsultationApi(client: MockClient((_) async => json([])), accessToken: () => 'tok')));

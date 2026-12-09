@@ -12,6 +12,8 @@ import '../data/backend.dart';
 import '../data/pharmacist_repo.dart';
 import 'payout_fields.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/booking_outcome.dart';
+import '../../screens/consultation/booking_change.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_models.dart';
 import '../../features/consultation/consultation_runtime.dart';
@@ -577,9 +579,11 @@ class _P47BookingRequestState extends State<P47BookingRequest>
     } else if (b != null && now != null) {
       final times = [
         if (b.status == BookingStatus.requested) b.expiresAt,
-        if (b.status == BookingStatus.confirmed) ...[
-          b.startsAt.subtract(const Duration(minutes: 5)),
+        if (b.status == BookingStatus.requested || b.status == BookingStatus.confirmed) ...[
+          b.startsAt.subtract(const Duration(minutes: 5)), // join opens, reschedule closes (D1)
+          b.startsAt, // cancel closes (D1)
           b.endsAt,
+          if (b.proposal != null) b.proposal!.expiresAt,
         ],
       ].where((time) => time.isAfter(now)).toList()..sort();
       if (times.isNotEmpty) delay = times.first.difference(now);
@@ -661,7 +665,7 @@ class _P47BookingRequestState extends State<P47BookingRequest>
       await action();
     } on ConsultationFailure catch (e) {
       if (ownsTicket(ticket)) setState(() => _error = bookingError(e));
-      if (ownsTicket(ticket) && (e.code == 4103 || e.code == 4104)) {
+      if (ownsTicket(ticket) && const {4101, 4103, 4104, 4105, 4106, 4107}.contains(e.code)) {
         await _load(preserveError: true, afterWrite: true);
       }
     } finally {
@@ -709,6 +713,31 @@ class _P47BookingRequestState extends State<P47BookingRequest>
     if (mounted && ownsTicket(ticket)) await _load(afterWrite: true);
   });
 
+  Future<void> _cancel() async {
+    final b = _booking;
+    if (b == null) return;
+    final reason = await askBookingCancel(context,
+        title: 'Huỷ lịch hẹn đã xác nhận?', consequence: bookingCancelConsequence(b), reasonRequired: true);
+    if (reason == null || !mounted) return;
+    await _change(() => _repo.cancel(_id!, reason: reason), 'Đã huỷ lịch hẹn và báo bệnh nhân');
+  }
+
+  Future<void> _propose() async {
+    final b = _booking;
+    if (b == null) return;
+    final slot = await pickBookingSlot(context, _repo, b);
+    if (slot == null || !mounted) return;
+    await _change(() => _repo.reschedule(_id!, slot.startsAt), 'Đã gửi đề nghị giờ khác cho bệnh nhân');
+  }
+
+  Future<void> _change(Future<Booking> Function() call, String done) => _run(() async {
+        final ticket = accountTicket;
+        await call();
+        if (!mounted || !ownsTicket(ticket)) return;
+        notify(context, done);
+        await _load(afterWrite: true);
+      });
+
   @override
   Widget build(BuildContext context) {
     final b = _booking;
@@ -719,7 +748,7 @@ class _P47BookingRequestState extends State<P47BookingRequest>
         title: 'Yêu cầu đặt lịch',
         back: true,
         onBack: () => back(context),
-        trailing: b == null ? null : bookingStatusLabel(b.status),
+        trailing: b == null ? null : bookingLabel(b),
       ),
       padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
       body: b == null
@@ -793,6 +822,17 @@ class _P47BookingRequestState extends State<P47BookingRequest>
                 ),
               // Có thể có tệp mà không có chữ.
               NoteAttachments(bookingId: b.id),
+              if (b.status == BookingStatus.cancelled &&
+                  (bookingCancelledByText(b) != null || bookingMoneyOutcome(b) != null))
+                Panel.neutral([?bookingCancelledByText(b), ?bookingMoneyOutcome(b)].join(' ')),
+              if (b.missed)
+                Panel.neutral('Đã hết giờ hẹn mà không ai vào phiên. ${bookingMoneyOutcome(b) ?? ''}'.trim()),
+              if (b.proposal != null)
+                Panel.neutral(b.proposal!.proposedBy == 'PHARMACIST'
+                    ? 'Bạn đề nghị chuyển sang ${bookingTime(b.proposal!.startsAt)}. Bệnh nhân trả lời trước '
+                        '${bookingTime(b.proposal!.expiresAt)}; giờ cũ vẫn giữ tới lúc đó.'
+                    : 'Bệnh nhân đề nghị chuyển sang ${bookingTime(b.proposal!.startsAt)}. Trả lời trước '
+                        '${bookingTime(b.proposal!.expiresAt)}; không trả lời thì giữ giờ cũ.'),
               if ((b.status == BookingStatus.rejected || b.status == BookingStatus.cancelled) &&
                   (b.rejectReason ?? '').isNotEmpty)
                 Panel.alert('${b.status == BookingStatus.cancelled ? 'Lý do huỷ' : 'Lý do từ chối'}: ${b.rejectReason}'),
@@ -824,6 +864,29 @@ class _P47BookingRequestState extends State<P47BookingRequest>
           ],
           if (b != null && b.canJoin)
             Btn('Vào phiên', size: 14, busy: _busy, onTap: _join),
+          if (b != null && b.proposal != null) ...[
+            const SizedBox(height: 9),
+            if (b.proposal!.proposedBy == 'PHARMACIST')
+              Btn.outline('Rút đề nghị',
+                  busy: _busy, onTap: () => _change(() => _repo.withdrawChange(_id!), 'Đã rút đề nghị'))
+            else ...[
+              Btn('Đồng ý giờ mới',
+                  size: 14,
+                  busy: _busy,
+                  onTap: () => _change(() => _repo.answerChange(_id!, accept: true), 'Đã đổi giờ hẹn')),
+              const SizedBox(height: 9),
+              Btn.outline('Giữ giờ cũ',
+                  enabled: !_busy,
+                  onTap: () => _change(() => _repo.answerChange(_id!, accept: false), 'Đã giữ giờ cũ')),
+            ],
+          ] else if (b != null && b.canReschedule) ...[
+            const SizedBox(height: 9),
+            Btn.outline('Đề nghị giờ khác', enabled: !_busy, onTap: _propose),
+          ],
+          if (b != null && b.canCancel && b.status == BookingStatus.confirmed) ...[
+            const SizedBox(height: 9),
+            Btn.outline('Huỷ lịch hẹn', color: T.red, enabled: !_busy, onTap: _cancel),
+          ],
         ],
       ),
     );
@@ -867,96 +930,6 @@ class _RejectDialogState extends State<_RejectDialog> {
       ),
     ],
   );
-}
-
-/// 48 · Lịch hẹn đã xác nhận — the confirmed appointment, cancellable
-/// before it starts (UC 63).
-class P48ConfirmedAppointment extends StatelessWidget {
-  const P48ConfirmedAppointment({super.key});
-  @override
-  Widget build(BuildContext context) => PScreen(
-        top: PharmTopBar(
-          kicker: 'Appointment',
-          title: 'Lịch hẹn đã xác nhận',
-          back: true,
-          onBack: () => back(context),
-          trailing: '#B-4468',
-        ),
-        padding: const EdgeInsets.fromLTRB(T.pageH, 18, T.pageH, 16),
-        body: gap(16, [
-          Container(
-            padding: const EdgeInsets.only(bottom: 15),
-            decoration:
-                const BoxDecoration(border: Border(bottom: BorderSide(color: T.ink))),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      microLabel('Hôm nay', size: 11, track: 0.1),
-                      const SizedBox(height: 3),
-                      Text('16:00 — 16:30',
-                          style: serif(30, weight: FontWeight.w600, height: 1.1)),
-                      const SizedBox(height: 3),
-                      Text('Còn 2 giờ 14 phút', style: serif(12.5, color: T.primary)),
-                    ],
-                  ),
-                ),
-                const Pill('Đã xác nhận'),
-              ],
-            ),
-          ),
-          Column(
-            children: [
-              const SectionHead('Phiên tư vấn'),
-              KV('Bệnh nhân', Text('Lê Thị Thu · 41', style: serif(14))),
-              KV('Hình thức', Text('Gọi video', style: serif(14))),
-              KV('Chủ đề', Text('Kháng sinh trẻ em', style: serif(14))),
-              KV('Bạn xác nhận lúc', money('24.08 · 19:31')),
-            ],
-          ),
-          Panel('',
-              icon: PhosphorIconsDuotone.clock,
-              iconColor: T.primary,
-              child: RichText(
-                text: TextSpan(
-                  style: serif(12, height: 1.5, color: T.deep),
-                  children: [
-                    const TextSpan(text: 'Phòng tư vấn mở '),
-                    TextSpan(
-                        text: '5 phút trước giờ hẹn',
-                        style: serif(12,
-                            weight: FontWeight.w600, height: 1.5, color: T.deep)),
-                    const TextSpan(
-                        text:
-                            '. Bạn không cần bật Trong ca — trạng thái đó chỉ dùng cho tư vấn tức thì.'),
-                  ],
-                ),
-              )),
-          Column(
-            children: [
-              const SectionHead('Trước phiên'),
-              NavRow('Xem hồ sơ bệnh nhân khi phiên bắt đầu',
-                  color: T.n600, arrow: T.n400),
-              NavRow('Nhắn tin cho bệnh nhân', onTap: () => go(context, 'p19')),
-            ],
-          ),
-        ]),
-        footer: Column(
-          children: [
-            Btn('Vào phòng tư vấn', size: 14, onTap: () => go(context, 'p19')),
-            const SizedBox(height: 9),
-            Btn('Huỷ lịch hẹn này',
-                bg: Colors.transparent,
-                fg: T.red,
-                border: T.red,
-                pad: 12,
-                size: 13.5,
-                onTap: () => goRoot(context, 'p46')),
-          ],
-        ),
-      );
 }
 
 /// 49 · Tài khoản bị tạm ngưng — suspended pharmacist (BR-12).

@@ -107,7 +107,6 @@ final Map<String, WidgetBuilder> kRoutes = <String, WidgetBuilder>{
   // DFOI-457 — đơn thuốc
   'p59': (_) => const P59OrdersRoute(),
   prescriptionPurchaseInboxRoute: (_) => const P59OrdersRoute(prescriptions: true),
-  'p48': (_) => const P48ConfirmedAppointment(),
   'p49': (_) => const P49Suspended(),
   // L — đăng ký dược sĩ, hai bước app dược sĩ chưa có
   'p50': (_) => const P50SignupEmail(),
