@@ -252,6 +252,18 @@ Future<FakeBookings> _pumpPaying(WidgetTester tester, {required bool booked}) as
 }
 
 void main() {
+  test('change pushes route by role like BOOKING_CANCELLED', () {
+    expect(bookingChangePushes, {'BOOKING_CHANGE_PROPOSED', 'BOOKING_CHANGE_ACCEPTED', 'BOOKING_CHANGE_DECLINED'});
+    for (final type in bookingChangePushes) {
+      final ph = serverPushPayload({'type': type, 'bookingId': bookingId, 'role': 'PHARMACIST'});
+      final pa = serverPushPayload({'type': type, 'bookingId': bookingId, 'role': 'PATIENT'});
+      expect(ph, '$type:$bookingId:PHARMACIST');
+      expect(isServerPushPayload(ph) && isServerPushPayload(pa), isTrue);
+      expect(bookingPushDestination(ph), (pharmacist: true, route: 'p47', bookingId: bookingId));
+      expect(bookingPushDestination(pa, pharmacistMode: true), (pharmacist: false, route: 's51', bookingId: null));
+    }
+  });
+
   test('Booking reads change, outcome and closed fields; old payloads default safely', () {
     final b = Booking.fromJson(bookingJson({
       'missed': true, 'closed': true, 'canCancel': false, 'canReschedule': false,

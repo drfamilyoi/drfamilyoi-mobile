@@ -432,7 +432,10 @@ class _InboxRow extends StatelessWidget {
           'PRESCRIPTION_PURCHASE_NEW' || 'PRESCRIPTION_PURCHASE_REVIEWED' => PhosphorIconsDuotone.fileText,
           'BOOKING_REQUESTED' ||
           'BOOKING_DUE' ||
-          'BOOKING_CANCELLED' => PhosphorIconsDuotone.calendarBlank,
+          'BOOKING_CANCELLED' ||
+          'BOOKING_CHANGE_PROPOSED' ||
+          'BOOKING_CHANGE_ACCEPTED' ||
+          'BOOKING_CHANGE_DECLINED' => PhosphorIconsDuotone.calendarBlank,
           'CONSULT_ENDED' ||
           'CONSULT_MESSAGE' ||
           'CONSULTATION_CANCELLED' => PhosphorIconsDuotone.chatCircleText,
