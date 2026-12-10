@@ -161,6 +161,8 @@ const consultationCancelledPush = 'CONSULTATION_CANCELLED';
 
 /// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
+/// 188: đề nghị đổi giờ / đồng ý / không nhận — gửi người phải làm hoặc người đề nghị, mang `role` như BOOKING_CANCELLED.
+const bookingChangePushes = {'BOOKING_CHANGE_PROPOSED', 'BOOKING_CHANGE_ACCEPTED', 'BOOKING_CHANGE_DECLINED'};
 
 /// Kênh của BE `BookingService.CHANNEL`.
 const _bookingsChannel = AndroidNotificationChannel(
@@ -296,7 +298,12 @@ NotificationDetails foregroundNotificationDetails(NotificationDetails details) =
   iOS: details.iOS ?? const DarwinNotificationDetails(presentAlert: true, presentSound: true, presentBadge: true),
 );
 
-bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
+bool isBookingPush(Object? type) =>
+    type == bookingRequestedPush ||
+    type == bookingDuePush ||
+    type == bookingCancelledPush ||
+    bookingChangePushes.contains(type) ||
+    bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
 /// mở S51. `BOOKING_CANCELLED` tới cả hai bên và mang `role` (PATIENT | PHARMACIST) của người
@@ -310,12 +317,12 @@ bool isBookingPush(Object? type) => type == bookingRequestedPush || type == book
     final pharmacist = role == 'PHARMACIST';
     return (pharmacist: pharmacist, route: pharmacist ? (id == null ? 'p46' : 'p47') : 's51', bookingId: id);
   }
-  final cancelledForPharmacist =
-      parts.first == bookingCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
-  if (parts.first == bookingRequestedPush || cancelledForPharmacist) {
+  final roleRouted = parts.first == bookingCancelledPush || bookingChangePushes.contains(parts.first);
+  final forPharmacist = roleRouted && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
+  if (parts.first == bookingRequestedPush || forPharmacist) {
     return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
   }
-  if (parts.first == bookingCancelledPush || bookingPatientPushes.contains(parts.first)) {
+  if (roleRouted || bookingPatientPushes.contains(parts.first)) {
     return (pharmacist: false, route: 's51', bookingId: null);
   }
   return null;
@@ -327,7 +334,9 @@ String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
-  if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
+  if ((type == bookingCancelledPush || bookingChangePushes.contains(type)) && data['role'] != null) {
+    return '$type:${data['bookingId'] ?? ''}:${data['role']}';
+  }
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   // PLAN_CALL_REQUEST carries `requestId` (p15 checks it is still open); PLAN_CALL_ACCEPTED carries `sessionId`.
   if (type == planCallRequestPush) return '$type:${data['requestId'] ?? ''}';

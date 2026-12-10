@@ -117,6 +117,12 @@ class ConsultationCheckoutApi {
   Future<ConsultationPaymentStatus> status(String paymentId) async =>
       ConsultationPaymentStatus.fromJson(await _send('GET', '/payments/$paymentId', null));
 
+  /// `POST /payments/{id}/cancel`: the server asks the gateway first. Already paid → same answer as [status]
+  /// (PAID + bookingId/sessionId); otherwise CANCELLED and the slot hold is released (082 `fail_payment`).
+  /// A success that still lands later is refunded as LATE_PAYMENT.
+  Future<ConsultationPaymentStatus> cancel(String paymentId) async =>
+      ConsultationPaymentStatus.fromJson(await _send('POST', '/payments/$paymentId/cancel', null));
+
   Future<Map<String, dynamic>> _send(String method, String path, Map<String, dynamic>? body,
       {Map<String, String>? query}) async {
     final actor = identity();

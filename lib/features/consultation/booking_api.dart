@@ -18,6 +18,28 @@ const bookingClosed = {
 DateTime _t(Object? v) => DateTime.parse(v as String);
 DateTime? _tn(Object? v) => v == null ? null : DateTime.parse(v as String);
 
+/// 188: the one pending time change of a booking. [proposedBy] is `PATIENT` or `PHARMACIST`.
+class BookingProposal {
+  final String id, proposedBy;
+  final DateTime startsAt, endsAt, expiresAt;
+  const BookingProposal({
+    required this.id,
+    required this.proposedBy,
+    required this.startsAt,
+    required this.endsAt,
+    required this.expiresAt,
+  });
+  static BookingProposal? maybe(Object? j) => j is Map<String, dynamic>
+      ? BookingProposal(
+          id: j['id'] as String,
+          proposedBy: j['proposedBy'] as String,
+          startsAt: _t(j['startsAt']),
+          endsAt: _t(j['endsAt']),
+          expiresAt: _t(j['expiresAt']),
+        )
+      : null;
+}
+
 class Booking {
   final String id, role, patientId, patientName, pharmacistId, pharmacistName;
   final String topic;
@@ -26,6 +48,22 @@ class Booking {
   final DateTime startsAt, endsAt, createdAt, expiresAt;
   final DateTime? decidedAt;
   final bool canJoin;
+  /// 188 server rules (D1/D3): what this viewer may do now. Old servers send neither → false.
+  final bool canCancel, canReschedule;
+  /// CONFIRMED, over, and nobody joined (shown as "Không ai vào phiên"; status stays CONFIRMED for old apps).
+  final bool missed;
+  final BookingProposal? proposal;
+  /// `PATIENT` | `PHARMACIST` | `SYSTEM` (073 plan expiry); null unless cancelled.
+  final String? cancelledBy;
+  final DateTime? cancelledAt;
+  /// `payments.status` of a paid booking (PAID, SETTLED, REFUND_PENDING, REFUNDED…), null when free/plan.
+  final String? paymentStatus;
+  final int? paymentAmountVnd;
+  /// Plan credit: HELD | RETURNED | USED, null when none.
+  final String? credit;
+  final bool? _closed;
+  /// Closed for both sides (server `booking_closed`); old servers: the closed statuses.
+  bool get closed => _closed ?? bookingClosed.contains(status);
   const Booking({
     required this.id,
     required this.role,
@@ -46,7 +84,17 @@ class Booking {
     required this.expiresAt,
     this.decidedAt,
     required this.canJoin,
-  });
+    this.canCancel = false,
+    this.canReschedule = false,
+    this.missed = false,
+    this.proposal,
+    this.cancelledBy,
+    this.cancelledAt,
+    this.paymentStatus,
+    this.paymentAmountVnd,
+    this.credit,
+    bool? closed,
+  }) : _closed = closed;
   factory Booking.fromJson(Map<String, dynamic> j) => Booking(
     id: j['id'] as String,
     role: j['role'] as String,
@@ -67,6 +115,16 @@ class Booking {
     expiresAt: _t(j['expiresAt']),
     decidedAt: _tn(j['decidedAt']),
     canJoin: j['canJoin'] as bool? ?? false,
+    canCancel: j['canCancel'] as bool? ?? false,
+    canReschedule: j['canReschedule'] as bool? ?? false,
+    missed: j['missed'] as bool? ?? false,
+    proposal: BookingProposal.maybe(j['proposal']),
+    cancelledBy: j['cancelledBy'] as String?,
+    cancelledAt: _tn(j['cancelledAt']),
+    paymentStatus: (j['payment'] as Map<String, dynamic>?)?['status'] as String?,
+    paymentAmountVnd: ((j['payment'] as Map<String, dynamic>?)?['amountVnd'] as num?)?.toInt(),
+    credit: j['credit'] as String?,
+    closed: j['closed'] as bool?,
   );
 }
 
@@ -128,6 +186,14 @@ abstract interface class BookingRepository {
 
   /// Trả về id phiên tư vấn của lịch hẹn.
   Future<String> join(String id);
+
+  /// 188 · [reason] required for the pharmacist (D3), optional for the patient.
+  Future<Booking> cancel(String id, {String? reason});
+
+  /// 188 · [startsAt] verbatim from `/slots`. Patient + requested = move; otherwise a proposal (D5).
+  Future<Booking> reschedule(String id, String startsAt);
+  Future<Booking> answerChange(String id, {required bool accept});
+  Future<Booking> withdrawChange(String id);
 }
 
 abstract interface class ClosedBookingPageSource {
@@ -221,6 +287,19 @@ class HttpBookingRepository implements BookingRepository, ClosedBookingPageSourc
   Future<String> join(String id) =>
       _request('POST', '/${_id(id)}/join', (j) => j['sessionId'] as String);
 
+  @override
+  Future<Booking> cancel(String id, {String? reason}) => _request('POST', '/${_id(id)}/cancel', _booking,
+      body: {'reason': reason == null || reason.trim().isEmpty ? null : reason.trim()});
+  @override
+  Future<Booking> reschedule(String id, String startsAt) =>
+      _request('POST', '/${_id(id)}/reschedule', _booking, body: {'startsAt': startsAt});
+  @override
+  Future<Booking> answerChange(String id, {required bool accept}) =>
+      _request('POST', '/${_id(id)}/reschedule/answer', _booking, body: {'accept': accept});
+  @override
+  Future<Booking> withdrawChange(String id) =>
+      _request('POST', '/${_id(id)}/reschedule/withdraw', _booking, body: const {});
+
   static Booking _booking(Map<String, dynamic> j) =>
       Booking.fromJson(j['booking'] as Map<String, dynamic>);
 
@@ -301,6 +380,9 @@ String bookingError(ConsultationFailure e) => switch (e.code) {
   4103 => 'Yêu cầu này đã hết hạn hoặc đã được xử lý.',
   4104 =>
     'Phòng tư vấn mở từ 5 phút trước giờ hẹn tới hết giờ hẹn, và chỉ cho lịch đã xác nhận.',
+  4105 => 'Lịch hẹn này không còn đổi hoặc huỷ được nữa.',
+  4106 => 'Đang có một đề nghị đổi giờ chờ trả lời. Trả lời hoặc rút đề nghị đó trước.',
+  4107 => 'Đề nghị đổi giờ đã hết hạn hoặc đã được xử lý.',
   _ => e.message,
 };
 
@@ -317,3 +399,11 @@ String bookingStatusLabel(BookingStatus s) => switch (s) {
   BookingStatus.expired => 'Hết hạn',
   BookingStatus.cancelled => 'Đã huỷ',
 };
+
+/// What the card says: derived flags win over the raw status (D6).
+String bookingLabel(Booking b) {
+  if (b.missed) return 'Không ai vào phiên';
+  if (b.closed && b.sessionId != null) return 'Đã kết thúc';
+  if (b.proposal != null) return 'Đang đề nghị đổi giờ';
+  return bookingStatusLabel(b.status);
+}
