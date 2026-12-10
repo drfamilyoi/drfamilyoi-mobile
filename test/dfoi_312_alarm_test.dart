@@ -65,6 +65,7 @@ void main() {
     Future<void> pumpApp(WidgetTester tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       SharedPreferences.setMockInitialValues({});
+      MedicationTasks.resetDoseQueue();
       calls = [];
       stillRinging = '';
       tester.view.physicalSize = const Size(390 * 3, 844 * 3);

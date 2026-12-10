@@ -1173,6 +1173,11 @@ class MedicationTasks {
 
   static Future<void> _doseQueue = Future<void>.value();
 
+  /// Widget tests run each test in its own fake-async zone; a queue left by the previous test never
+  /// completes in the next one. The app has one zone, so only tests reset it.
+  @visibleForTesting
+  static void resetDoseQueue() => _doseQueue = Future<void>.value();
+
   static Future<T> _serializeDoseAction<T>(Future<T> Function() action) {
     final result = _doseQueue.then((_) => action());
     _doseQueue = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
