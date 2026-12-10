@@ -629,6 +629,17 @@ class _S28State extends State<S28> with CustomerTabRefresh<S28> {
                           else
                             _outgoing(turns[i], last: i == turns.length - 1),
                         ],
+                        if (_chat.historySaveFailed)
+                          _incoming(Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Có câu trả lời chưa lưu vào lịch sử.'),
+                              TextButton(
+                                onPressed: _chat.retryHistorySave,
+                                child: const Text('Thử lưu lại'),
+                              ),
+                            ],
+                          )),
                         if (_chat.sending) ...[
                           const SizedBox(height: 11),
                           _incoming(Text(_chat.rerouting ? AiChatApi.rerouting : 'Đang tra dữ liệu thuốc…',

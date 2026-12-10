@@ -96,13 +96,18 @@ class AiChatStore {
   }
 
   /// Tiêu đề cắt còn ≤ 200 ký tự (ràng buộc của cột).
-  Future<String> createSession(String title) async {
+  Future<String> createSession(String title, {String? requestId}) async {
     final t = title.trim();
-    final row = await _db
-        .from('ai_chat_sessions')
-        .insert({'title': t.length > 200 ? t.substring(0, 200) : t})
-        .select('id')
-        .single();
+    final body = {'id': ?requestId, 'title': t.length > 200 ? t.substring(0, 200) : t};
+    final table = _db.from('ai_chat_sessions');
+    if (requestId != null) {
+      final row = await table.upsert(body, onConflict: 'id', ignoreDuplicates: true).select('id').maybeSingle();
+      if (row != null) return row['id'] as String;
+      // RLS still requires the caller to own a session when recovering a lost response.
+      final existing = await table.select('id').eq('id', requestId).single();
+      return existing['id'] as String;
+    }
+    final row = await table.insert(body).select('id').single();
     return row['id'] as String;
   }
 
@@ -112,10 +117,12 @@ class AiChatStore {
   /// Hai dòng phải đủ cùng một bộ khoá: insert nhiều dòng của postgrest-dart
   /// gửi `columns` và điền NULL cho khoá dòng nào thiếu, mà `citations`,
   /// `unverified`, `ask_pharmacist` là NOT NULL.
-  Future<int> saveExchange(String sessionId, String question, AiReply reply) async {
-    final rows = await _db.from('ai_chat_messages').insert([
+  Future<int> saveExchange(String sessionId, String question, AiReply reply, {String? exchangeId}) async {
+    final table = _db.from('ai_chat_messages');
+    final body = [
       {
         'session_id': sessionId,
+        'exchange_id': ?exchangeId,
         'role': 'user',
         'content': question,
         'risk': null,
@@ -125,6 +132,7 @@ class AiChatStore {
       },
       {
         'session_id': sessionId,
+        'exchange_id': ?exchangeId,
         'role': 'assistant',
         'content': reply.reply,
         'risk': reply.risk,
@@ -135,7 +143,23 @@ class AiChatStore {
         'unverified': reply.unverified,
         'ask_pharmacist': reply.askPharmacist,
       },
-    ]).select('id, role');
+    ];
+    if (exchangeId != null) {
+      final List<Map<String, dynamic>> rows;
+      try {
+        rows = await table.upsert(body, onConflict: 'session_id,exchange_id,role', ignoreDuplicates: true).select('id, role');
+      } on PostgrestException catch (e) {
+        // DB without 198 (no exchange_id column): save as before, without the duplicate guard on retry.
+        if (e.code != 'PGRST204' && e.code != '42703' && e.code != '42P10') rethrow;
+        return saveExchange(sessionId, question, reply);
+      }
+      final assistant = rows.where((r) => r['role'] == 'assistant').firstOrNull;
+      if (assistant != null) return assistant['id'] as int;
+      final existing = await table.select('id').eq('session_id', sessionId)
+          .eq('exchange_id', exchangeId).eq('role', 'assistant').single();
+      return existing['id'] as int;
+    }
+    final rows = await table.insert(body).select('id, role');
     return rows.firstWhere((r) => r['role'] == 'assistant')['id'] as int;
   }
 

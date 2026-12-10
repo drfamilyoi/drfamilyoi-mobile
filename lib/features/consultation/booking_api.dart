@@ -58,6 +58,7 @@ class Booking {
   final DateTime? cancelledAt;
   /// `payments.status` of a paid booking (PAID, SETTLED, REFUND_PENDING, REFUNDED…), null when free/plan.
   final String? paymentStatus;
+  final bool refundSimulated;
   final int? paymentAmountVnd;
   /// Plan credit: HELD | RETURNED | USED, null when none.
   final String? credit;
@@ -91,6 +92,7 @@ class Booking {
     this.cancelledBy,
     this.cancelledAt,
     this.paymentStatus,
+    this.refundSimulated = false,
     this.paymentAmountVnd,
     this.credit,
     bool? closed,
@@ -121,6 +123,7 @@ class Booking {
     proposal: BookingProposal.maybe(j['proposal']),
     cancelledBy: j['cancelledBy'] as String?,
     cancelledAt: _tn(j['cancelledAt']),
+    refundSimulated: (j['payment'] as Map<String, dynamic>?)?['refundSimulated'] == true,
     paymentStatus: (j['payment'] as Map<String, dynamic>?)?['status'] as String?,
     paymentAmountVnd: ((j['payment'] as Map<String, dynamic>?)?['amountVnd'] as num?)?.toInt(),
     credit: j['credit'] as String?,

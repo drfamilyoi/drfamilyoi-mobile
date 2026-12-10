@@ -647,14 +647,14 @@ class _P52State extends State<P52ConsultationEarning> {
             _section('Hoàn tiền', [
               _line(
                 'Trạng thái',
-                refundDone ? 'Đã hoàn cho bệnh nhân' : 'Đang xử lý',
+                refund?.simulated == true ? 'Đã ghi nhận hoàn tiền mô phỏng' : refundDone ? 'Đã hoàn cho bệnh nhân' : 'Đang xử lý',
               ),
               if (refund != null)
                 _line(
                   refundDone ? 'Số tiền đã hoàn' : 'Số tiền chờ hoàn',
                   vnd(item.amountPaidVnd),
                 ),
-              if (refund != null && refund.destination.isNotEmpty)
+              if (refund != null && !refund.simulated && refund.destination.isNotEmpty)
                 _line('Hoàn về', gatewayLabel(refund.destination)),
               if (refundedAt != null)
                 _line('Thời điểm hoàn', _vnAt(refundedAt, fullDate: true)),

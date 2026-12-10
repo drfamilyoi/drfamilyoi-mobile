@@ -68,7 +68,7 @@ class _ListState extends State<S66OrderList> {
   static String? _statusOf(String filter) => switch (filter) {
     'OPEN' => 'PENDING,ACCEPTED,CANNOT_FULFIL',
     'PAY' => 'AWAITING_PAYMENT',
-    'SHIP' => 'SHIPPING',
+    'SHIP' => 'SHIPPING,DELIVERY_FAILED',
     'DONE' => 'DELIVERED',
     'CANCELLED' => 'CANCELLED',
     _ => null,
@@ -378,7 +378,7 @@ class _OrderListCard extends StatelessWidget {
       OrderStatus.awaitingPayment => (T.amberTint, T.amber),
       OrderStatus.shipping => (T.infoTint, T.infoInk),
       OrderStatus.delivered => (T.greenTint, T.greenHover),
-      OrderStatus.cannotFulfil => (T.redTint, T.redDeep),
+      OrderStatus.deliveryFailed || OrderStatus.cannotFulfil => (T.redTint, T.redDeep),
       _ => (T.surface, T.n800),
     };
     final names = order.items
@@ -839,6 +839,13 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
                 Padding(padding: const EdgeInsets.only(top: 4),
                     child: Text(o.cancelReason!, style: serif(13.5, color: T.n700))),
               const SizedBox(height: 12),
+              if (o.deliveryIssueReason case final reason?) _row('Sự cố giao nhận', reason),
+              if (o.deliveryResolutionNote case final note?) _row('Cập nhật từ hỗ trợ', note),
+              if (o.deliveryRefundStatus case final status?)
+                _row('Hoàn tiền', switch (status) {
+                  'REFUNDED' => o.deliveryRefundSimulated ? 'Đã ghi nhận hoàn tiền mô phỏng' : 'Đã hoàn tiền',
+                  _ => 'Đang xử lý',
+                }),
               _row('Thời gian đặt', _timestamp.format(o.createdAt)),
               if (o.paidAt case final paid?)
                 _row('Thanh toán lúc', _timestamp.format(paid))
@@ -897,8 +904,32 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _reportDelivery(Order order, OrderDeliveryReporting api) async {
+    var reason = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Báo sự cố giao nhận'),
+        content: TextField(
+          maxLength: 500,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Mô tả sự cố'),
+          onChanged: (text) => reason = text.trim(),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Đóng')),
+          TextButton(onPressed: () { if (reason.isNotEmpty) Navigator.pop(context, true); }, child: const Text('Gửi báo cáo')),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _run(() => api.reportDeliveryIssue(order.id, reason), done: (_) => 'Đã gửi sự cố cho bộ phận hỗ trợ.');
+    }
+  }
+
   List<Widget> _actions(Order o) {
     final a = orderActions(o);
+    final api = _api;
     return [
       if (o.sessionId != null && o.status != OrderStatus.cancelled && o.status != OrderStatus.delivered)
         GhostButton('Nhắn nhà thuốc', key: const ValueKey('s66-chat'), onTap: () => _openChat(o)),
@@ -917,6 +948,9 @@ class _DetailState extends State<S66OrderDetail> with WidgetsBindingObserver {
                   if (done.forMemberId == null) unawaited(widget.resyncAlarms());
                   return done;
                 }, done: receivedToast)),
+      if (o.status == OrderStatus.shipping && api is OrderDeliveryReporting)
+        GhostButton('Báo sự cố giao nhận',
+            onTap: _busy ? null : () => _reportDelivery(o, api as OrderDeliveryReporting)),
       if (a.contains(OrderAction.transfer))
         PrimaryButton('Chuyển nhà thuốc khác', key: const ValueKey('s66-transfer'),
             onTap: _busy ? null : () => _run(() => _api.transfer(o.id))),

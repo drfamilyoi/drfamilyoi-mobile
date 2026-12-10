@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // DFOI-456 · S63 tìm thuốc để mua, S64 chọn cách mua theo phân loại, S65 giỏ thuốc OTC.
 // Giỏ từ toa đã có báo giá; giỏ dược thư gửi yêu cầu báo giá.
 import 'package:flutter/material.dart';
@@ -475,7 +477,17 @@ class _CartState extends State<S65Cart> {
         _confirming = false;
         _progress = quoted ? 'Đang chuẩn bị thanh toán' : 'Đang gửi đơn cho dược sĩ';
       });
-      final o = await _api.create(draft);
+      final requestId = cart.submissionId(jsonEncode(draft.toJson()));
+      final o = await _api.create(OrderDraft(
+        pickup: draft.pickup,
+        lines: draft.lines,
+        forMemberId: draft.forMemberId,
+        deliveryAddress: draft.deliveryAddress,
+        note: draft.note,
+        prescriptionId: draft.prescriptionId,
+        prescriptionLines: draft.prescriptionLines,
+        requestId: requestId,
+      ));
       cart.clear();
       if (!mounted) return;
       if (o.status != OrderStatus.awaitingPayment) {

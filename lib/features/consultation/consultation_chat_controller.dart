@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'dart:math';
+
 import 'package:flutter/foundation.dart';
+
+import '../../core/request_id.dart';
 import 'consultation_attachments.dart';
 import 'consultation_models.dart';
 import 'consultation_repository.dart';
@@ -95,7 +97,7 @@ class ConsultationChatController extends ChangeNotifier {
     ConsultationAttachmentStore? attachments,
   }) : _account = repository.accountId,
        _store = attachments,
-       newId = newId ?? _uuid {
+       newId = newId ?? newRequestId {
     _peerTyping = typing?.peer.listen((_) {
       if (!_valid) return;
       peerTyping = true;
@@ -115,15 +117,6 @@ class ConsultationChatController extends ChangeNotifier {
       error = const ConsultationFailure(401, 0);
     }
   }
-  static String _uuid() {
-    final random = Random.secure();
-    final b = List.generate(16, (_) => random.nextInt(256));
-    b[6] = (b[6] & 15) | 64;
-    b[8] = (b[8] & 63) | 128;
-    final h = b.map((v) => v.toRadixString(16).padLeft(2, '0')).join();
-    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
-  }
-
   bool get _valid =>
       !_disposed &&
       !_invalidated &&

@@ -110,6 +110,9 @@ const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
   if (!paymentPushes.contains(parts.first) || parts.length < 2 || parts[1].isEmpty) return null;
+  if (parts.length > 3 && parts[3].isNotEmpty) {
+    return (pharmacist: false, route: 's66', bookingId: parts[3]);
+  }
   final pharmacist = parts.length > 2 && parts[2] == 'PHARMACIST';
   return (pharmacist: pharmacist, route: pharmacist ? 'p52' : 's58', bookingId: parts[1]);
 }
@@ -179,7 +182,7 @@ const _ordersChannel = AndroidNotificationChannel(
   description: 'Đơn mua thuốc và toa cần tư vấn',
   importance: Importance.high,
 );
-const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE'};
+const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE', 'ORDER_DELIVERY_UPDATED'};
 const orderPharmacistPushes = {'ORDER_NEW', 'ORDER_PAID', 'ORDER_DELIVERED', 'ORDER_SUBSTITUTE_ANSWERED'};
 const orderCancelledPush = 'ORDER_CANCELLED';
 bool isOrderPush(Object? type) =>
@@ -345,7 +348,10 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == consultationCancelledPush) return '$type:${data['sessionId'] ?? ''}:${data['role'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
-  if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
+  if (paymentPushes.contains(type)) {
+    final orderId = data['orderId'];
+    return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}${orderId is String && orderId.isNotEmpty ? ':$orderId' : ''}';
+  }
   if (type == prescriptionPurchaseNewPush || type == prescriptionPurchaseReviewedPush) {
     return '$type:${data['prescriptionId'] ?? ''}:${data['recipientId'] ?? ''}';
   }
@@ -705,7 +711,10 @@ Future<void> initNotificationChannel() async {
       final booking = isBookingPush(type);
       final order = isOrderPush(type);
       // p59 / S66 đang mở tải lại. null trước: push thứ hai cho cùng đơn vẫn báo (ValueNotifier bỏ qua giá trị trùng).
-      if (order) orderPushes..value = null..value = '${message.data['orderId']}';
+      final orderId = message.data['orderId'];
+      if ((order || paymentPushes.contains(type)) && orderId is String) {
+        orderPushes..value = null..value = orderId;
+      }
       // A typed push with no channel of its own (broadcast, CONSULTATION_CANCELLED, a type this build does not
       // know) must not ring on the medication alarm channel. Only an untyped push or the reminder itself does.
       final reminder = type == null || '$type'.isEmpty || type == medicationReminderPush;

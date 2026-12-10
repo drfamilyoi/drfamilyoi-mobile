@@ -35,9 +35,9 @@ class _FakeStore extends AiChatStore {
   @override
   Future<List<AiTurn>> messages(String id) async => msgs[id] ?? [];
   @override
-  Future<String> createSession(String title) async => 's${++_n}';
+  Future<String> createSession(String title, {String? requestId}) async => 's${++_n}';
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
     await saveGate?.future;
     return ++_id;
   }

@@ -63,14 +63,14 @@ class _FakeStore extends AiChatStore {
   }
 
   @override
-  Future<String> createSession(String title) async {
+  Future<String> createSession(String title, {String? requestId}) async {
     await createGate?.future;
     created.add(title);
     return 's${++_n}';
   }
 
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
     if (saveError != null) throw saveError!;
     saved.add((id, q, r.reply));
     return ++_msgId;
@@ -241,17 +241,23 @@ void main() {
     expect(c.sessionCount, 1);
   });
 
-  test('lỗi ghi không đổi lượt, lần ghi sau vẫn chạy', () async {
+  test('lưu lại câu trả lời đã có theo đúng thứ tự trong cùng hội thoại', () async {
     final c = make();
     store.saveError = Exception('rls');
     await c.send('a');
     await c.saving;
     expect(c.turns.length, 2);
     expect(c.turns.last.error, isNull);
+    expect(c.historySaveFailed, isTrue);
     store.saveError = null;
+    await c.retryHistorySave();
+    expect(c.historySaveFailed, isFalse);
+    expect(c.turns.length, 2);
+    expect(store.saved.map((e) => e.$2), ['a']);
     await c.send('b');
     await c.saving;
-    expect(store.saved.map((e) => e.$2), ['b']);
+    expect(store.saved.map((e) => e.$2), ['a', 'b']);
+    expect(store.saved.map((e) => e.$1).toSet(), {'s1'});
   });
 
   test('open đổi lượt + sessionId; lỗi trả false và giữ nguyên', () async {

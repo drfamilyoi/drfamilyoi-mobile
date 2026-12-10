@@ -568,7 +568,7 @@ class _S58State extends State<S58ConsultationReceipt> {
         _row('Thời điểm', _at(i.paidAt)),
       ])),
       if (r != null) ...[
-        SectionLabel(r.done ? 'Đã hoàn tiền' : 'Đang hoàn tiền'),
+        SectionLabel(r.simulated ? 'Hoàn tiền mô phỏng' : r.done ? 'Đã hoàn tiền' : 'Đang hoàn tiền'),
         ShellCard(child: Column(children: [
           _row('Số tiền', vnd(i.amountPaidVnd)),
           _row('Hoàn về', gatewayLabel(r.destination)),

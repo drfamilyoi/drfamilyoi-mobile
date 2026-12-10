@@ -475,24 +475,36 @@ Future<void> revokeInvite(String id) async {
   if (row == null) throw const PostgrestException(message: 'INVITE_INVALID');
 }
 
-/// Invite id → email for invites sent from this app run. RLS hides the invitee's
-/// `users` row from the host until they join, so the address is only known here.
-final Map<String, String> sentInviteEmails = {};
+typedef SentEmailInvite = ({String id, String email, DateTime? createdAt, DateTime? expiresAt});
 
-/// Pending email invites the host has sent (043) and can still revoke.
-/// Readable by policy "invites caregiver read" (045).
-Future<List<FamilyInvitesModel>> loadSentEmailInvites({String? groupId}) async {
+Future<List<SentEmailInvite>> loadSentEmailInvites({String? groupId}) async {
   if (_db.auth.currentUser == null) return [];
   final gid = groupId ?? selectedGroupId;
-  var q = _db
-      .from('family_invites')
-      .select()
-      .not('invitee_id', 'is', null)
-      .eq('status', 'pending')
-      .gt('expires_at', DateTime.now().toUtc().toIso8601String());
-  q = gid != null ? q.eq('group_id', gid) : q.eq('caregiver_id', _uid);
-  final rows = await q.order('created_at', ascending: false) as List;
-  return rows.map((r) => FamilyInvitesModel.fromJson(r as Map<String, dynamic>)).toList();
+  final List rows;
+  try {
+    rows = await _db.rpc('sent_family_email_invites', params: {'p_group': gid}) as List;
+  } on PostgrestException catch (e) {
+    if (e.code != 'PGRST202') rethrow;
+    // DB without 196: the invites still load, only without the address typed when sending.
+    var q = _db.from('family_invites').select('id, created_at, expires_at').not('invitee_id', 'is', null)
+        .eq('status', 'pending').gt('expires_at', DateTime.now().toUtc().toIso8601String());
+    q = gid != null ? q.eq('group_id', gid) : q.eq('caregiver_id', _uid);
+    final old = await q.order('created_at', ascending: false);
+    return [
+      for (final row in old)
+        (id: row['id'] as String, email: '', createdAt: DateTime.tryParse('${row['created_at']}'),
+          expiresAt: DateTime.tryParse('${row['expires_at']}')),
+    ];
+  }
+  return [
+    for (final row in rows)
+      (
+        id: row['id'] as String,
+        email: row['email'] as String? ?? '',
+        createdAt: DateTime.tryParse('${row['createdAt']}'),
+        expiresAt: DateTime.tryParse('${row['expiresAt']}'),
+      ),
+  ];
 }
 
 /// Mời một người bằng email (043). Chỉ tạo lời mời chờ: người đó phải mở app và chấp
@@ -502,7 +514,6 @@ Future<void> inviteByEmail(String email) async {
   final group = await requireInviteContext();
   ensureFamilyAccount(account);
   final id = await _db.rpc('invite_family_member_by_email', params: {'p_email': email.trim(), 'p_group': group.id});
-  if (id is String) sentInviteEmails[id] = email.trim();
   // Push cho người được mời. Không chờ, lỗi bỏ qua: lời mời đã nằm ở S11 của họ.
   if (id is String) unawaited(notifyInvitee(id, token: _db.auth.currentSession?.accessToken));
 }

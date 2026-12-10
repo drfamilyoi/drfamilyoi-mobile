@@ -260,6 +260,9 @@ class _S15State extends State<S15> {
       }
       toast(done);
       if (mounted) Navigator.of(context).pop();
+    } on DoseNotApplied catch (e) {
+      toast(e.message, error: true);
+      if (mounted) setState(() => _busy = false);
     } catch (_) {
       toast('Chưa ghi được — cần có mạng.', error: true);
       if (mounted) setState(() => _busy = false);
@@ -284,7 +287,7 @@ class _S15State extends State<S15> {
     final (syncText, syncColor, syncIcon) = switch (_synced) {
       null => ('Đang lưu…', T.n700, PhosphorIconsRegular.circleNotch),
       true => ('Đã lưu', T.green, PhosphorIconsRegular.cloudCheck),
-      false => ('Đã lưu, sẽ tự gửi khi có mạng', T.amber, PhosphorIconsRegular.cloudSlash),
+      false => ('Chờ đồng bộ khi có mạng', T.amber, PhosphorIconsRegular.cloudSlash),
     };
     void close() => Navigator.of(context).pop();
     return Scaffold(
@@ -401,7 +404,9 @@ class _S15State extends State<S15> {
                       ]),
                     ),
                     const SizedBox(height: 8),
-                    Text('Chủ nhóm gia đình sẽ thấy cập nhật này trong vài giây.',
+                    Text(_synced == true
+                        ? 'Chủ nhóm gia đình có thể xem cập nhật này.'
+                        : 'Chủ nhóm gia đình sẽ thấy cập nhật sau khi đồng bộ.',
                         style: serif(14, color: T.n700, height: 1.45)),
                     const SizedBox(height: 16),
                     PrimaryButton('Về trang Hôm nay', icon: PhosphorIconsRegular.house, onTap: close),

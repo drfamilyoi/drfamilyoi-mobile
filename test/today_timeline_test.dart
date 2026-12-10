@@ -163,7 +163,7 @@ void main() {
         home: S15(doses: [_dose('Insulin', Duration.zero)], recordTaken: (_) async => false),
       ));
       await tester.pump();
-      expect(find.text('Đã lưu, sẽ tự gửi khi có mạng'), findsOneWidget);
+      expect(find.text('Chờ đồng bộ khi có mạng'), findsOneWidget);
     });
 
     testWidgets('bỏ qua liều gọi recordSkipped', (tester) async {

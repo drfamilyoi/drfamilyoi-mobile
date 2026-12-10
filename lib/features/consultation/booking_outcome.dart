@@ -22,6 +22,7 @@ String? bookingMoneyOutcome(Booking b) {
   final amount = vnd(b.paymentAmountVnd ?? 0);
   return switch ((b.paymentStatus, b.credit)) {
     ('REFUND_PENDING', _) => 'Đang hoàn $amount về phương thức thanh toán ban đầu.',
+    ('REFUNDED', _) when b.refundSimulated => 'Đã ghi nhận hoàn tiền mô phỏng $amount.',
     ('REFUNDED', _) => 'Đã hoàn $amount về phương thức thanh toán ban đầu.',
     (_, 'RETURNED') => 'Đã trả lại 1 lượt gọi.',
     _ => null,

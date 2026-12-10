@@ -141,8 +141,7 @@ class _S35State extends State<S35>
     if (_stars == 0 ||
         _sending ||
         _loading ||
-        _session?.status != 'COMPLETED' ||
-        _session?.rating != null ||
+        _session?.canRate != true ||
         _id == null) {
       return;
     }
@@ -351,9 +350,12 @@ class _S35State extends State<S35>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _summary(session, completed),
-                  if (completed) ...[
+                  if (completed && (session.canRate || session.rating != null)) ...[
                     const SizedBox(height: 12),
                     _review(session.rating),
+                  ] else if (completed) ...[
+                    const SizedBox(height: 12),
+                    const Text('Phiên này chưa đủ điều kiện đánh giá. Bạn vẫn có thể gửi khiếu nại.'),
                   ],
                   const SizedBox(height: 12),
                   Wrap(
@@ -364,7 +366,7 @@ class _S35State extends State<S35>
                       TextButton(
                         onPressed: _sending ? null : _return,
                         child: Text(
-                          completed && session.rating == null
+                          session.canRate
                               ? 'Bỏ qua'
                               : 'Đóng',
                         ),

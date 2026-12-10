@@ -114,6 +114,29 @@ void main() {
     expect(find.text('Bạn chưa có thông báo nào.'), findsNothing);
   });
 
+  testWidgets('a failed single read stays unread until retry succeeds', (t) async {
+    var reads = 0;
+    var opened = false;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: NotificationInboxBody(
+      load: ({category = InboxCategory.all, after}) async => [item('1', 'GENERAL', now)],
+      markAll: () async {},
+      markOne: (_) async {
+        if (++reads == 1) throw StateError('offline');
+      },
+      open: (_) => opened = true,
+      now: () => now,
+    ))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('T1'));
+    await t.pumpAndSettle();
+    expect(opened, isTrue);
+    expect(find.text('Đánh dấu tất cả đã đọc'), findsOneWidget);
+    await t.tap(find.text('Thử lại'));
+    await t.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.text('Đánh dấu tất cả đã đọc'), findsNothing);
+  });
+
   testWidgets('S44 toggle row: optional switches, locked never calls back', (t) async {
     final got = <bool>[];
     await t.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [

@@ -30,6 +30,7 @@ String earningKind(String kind) =>
     };
 
 String payoutStatusText(Payout p) => switch (p.status) {
+      'PAID' when p.gatewayRef?.startsWith('SBPO-') == true => 'Đã ghi nhận chi trả mô phỏng',
       'PAID' => p.paidAt == null ? 'Đã chuyển' : 'Đã chuyển ${_ddmm(p.paidAt!.toLocal())}',
       'FAILED' => 'Lỗi — ${p.failureReason ?? 'không rõ'}${p.attempts < 3 ? ' · sẽ thử lại' : ' · Admin đang xử lý'}',
       'PENDING_APPROVAL' => 'Chờ duyệt',
@@ -37,6 +38,7 @@ String payoutStatusText(Payout p) => switch (p.status) {
     };
 
 Widget _statusPill(Payout p) => switch (p.status) {
+      'PAID' when p.gatewayRef?.startsWith('SBPO-') == true => const Pill.neutral('Mô phỏng'),
       'PAID' => const Pill('Đã chuyển', bg: T.greenTint, fg: T.greenDeep),
       'FAILED' => const Pill.alert('Lỗi'),
       'PENDING_APPROVAL' => const Pill.neutral('Chờ duyệt'),
@@ -295,7 +297,7 @@ class _P30PayoutHistoryState extends State<P30PayoutHistory> {
                 Text('${vnd(p.grossVnd)} − ${_pct(p.commissionRate)} ${vnd(p.commissionVnd)}', style: serif(14, color: T.n700)),
                 Text(payoutStatusText(p),
                     style: serif(14, color: p.status == 'FAILED' ? T.redDeep : T.n700)),
-                if (p.gatewayRef != null) Text('Mã ${p.gatewayRef}', style: serif(13, color: T.n600)),
+                if (p.gatewayRef != null) Text('${p.gatewayRef!.startsWith('SBPO-') ? 'Mã chi trả mô phỏng' : 'Mã'} ${p.gatewayRef}', style: serif(13, color: T.n600)),
               ]),
             ),
             const SizedBox(width: 10),

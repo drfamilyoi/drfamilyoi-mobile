@@ -2,6 +2,8 @@
 // ponytail: tắt app là mất giỏ; lưu SharedPreferences khi có người cần.
 import 'package:flutter/foundation.dart';
 
+import '../../core/request_id.dart';
+
 class CartLine {
   final String drugId, name;
   final int quantity;
@@ -50,6 +52,10 @@ class CartLine {
 
 class Cart extends ValueNotifier<List<CartLine>> {
   Cart() : super(const []);
+
+  final _submissions = <String, String>{};
+
+  String submissionId(String requestBody) => _submissions.putIfAbsent(requestBody, newRequestId);
 
   /// order_create nhận 1–30 dòng.
   static const maxLines = 30;
@@ -147,7 +153,10 @@ class Cart extends ValueNotifier<List<CartLine>> {
     for (final l in value)
       if (l.drugId != drugId) l,
   ];
-  void clear() => value = const [];
+  void clear() {
+    _submissions.clear();
+    value = const [];
+  }
 }
 
 final cart = Cart();

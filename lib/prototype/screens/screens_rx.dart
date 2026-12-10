@@ -18,6 +18,7 @@ import '../../features/family/family_service.dart' show MedicationOwner, loadEdi
 import '../../features/rx/drug_suggest.dart';
 import '../../features/rx/meal_schedule.dart';
 import '../../features/rx/medication_draft.dart';
+import '../../core/request_id.dart';
 import '../../features/rx/medication_tasks.dart';
 import '../../features/rx/ocr_confidence.dart';
 import '../../screens/drug_dictionary/drug_dictionary_repository.dart';
@@ -738,6 +739,9 @@ class _S19State extends State<S19> {
   bool remindBefore = false;
   bool offlineAlarm = true;
   bool _saving = false;
+  /// One request id per set of form values: retrying the same values after a lost response finds the
+  /// plan already saved; any edit is a new save, never the old plan returned as if it were the new one.
+  final _saveRequestIds = <String, String>{};
   bool _checkingActions = false;
   bool _closing = false;
   bool _editingName = false;
@@ -1224,6 +1228,7 @@ class _S19State extends State<S19> {
           remindBefore: remindBefore,
           offlineAlarm: offlineAlarm,
           stockQuantity: stock!,
+          previousStock: arg['stock_quantity'] as num?,
           startDate: _startDate,
           longTerm: _longTerm,
           commercialDrugId: _drugId,
@@ -1234,6 +1239,11 @@ class _S19State extends State<S19> {
         );
       } else {
         final row = await MedicationTasks.saveMedication(
+          requestId: _saveRequestIds.putIfAbsent(
+              [name, _selectedForm, dosageText, count, times, days, _selectedMeal, remindBefore, offlineAlarm, stock,
+                _startDate.toIso8601String(), _longTerm, _drugId, _mealMode, _mealOffset,
+                mealSlots?.meals.map((m) => m.code).toList(), _ownerId].join('|'),
+              newRequestId),
           name: name,
           form: _selectedForm,
           dosagePerTime: dosageText,

@@ -52,13 +52,13 @@ class _FakeStore extends AiChatStore {
   @override
   Future<List<AiTurn>> messages(String id) async => [];
   @override
-  Future<String> createSession(String title) async {
+  Future<String> createSession(String title, {String? requestId}) async {
     created.add(title);
     return 's${created.length}';
   }
 
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
     saved.add((id, q, r.reply));
     return saved.length;
   }
@@ -325,9 +325,9 @@ void main() {
       final chat = AiChatController(api: api, store: _FakeStore(), quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Giải thích thêm →'));
+      await tester.ensureVisible(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Giải thích thêm →'));
+      await tester.tap(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
       expect(find.text('Hai thuốc cùng làm loãng máu.'), findsOneWidget);
       expect(api.sent.single.single.text, explainPairQuestion('Warfarin', 'Aspirin'));
@@ -342,9 +342,9 @@ void main() {
       final chat = AiChatController(api: api, store: _FakeStore(), quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Giải thích thêm →'));
+      await tester.ensureVisible(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Giải thích thêm →'));
+      await tester.tap(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
       expect(find.text(AiChatApi.busy), findsOneWidget);
       expect(find.textContaining('đã được lưu vào lịch sử'), findsNothing);
@@ -362,9 +362,9 @@ void main() {
           quota: () async => null);
       await tester.pumpWidget(MaterialApp(home: S24(api: _FakeCheck(pair), chat: chat)));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Giải thích thêm →'));
+      await tester.ensureVisible(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Giải thích thêm →'));
+      await tester.tap(find.text('Giải thích thêm'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('ai-limit-dialog')), findsOneWidget);
       expect(find.text('Nâng cấp lên Sức khỏe là Vàng'), findsOneWidget);

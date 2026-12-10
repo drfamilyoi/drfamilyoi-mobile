@@ -31,6 +31,7 @@ class ConsultSession {
   final DateTime? endedAt;
   final String? endedBy;
   final int? rating;
+  final bool? ratingEligible;
 
   const ConsultSession({
     required this.id,
@@ -47,9 +48,11 @@ class ConsultSession {
     this.endedAt,
     this.endedBy,
     this.rating,
+    this.ratingEligible,
   });
 
   bool get active => status == 'ACTIVE';
+  bool get canRate => ratingEligible ?? (status == 'COMPLETED' && rating == null);
 
   factory ConsultSession.fromJson(Map<String, dynamic> j) => ConsultSession(
         id: '${j['id']}',
@@ -66,6 +69,7 @@ class ConsultSession {
         endedAt: _time(j['endedAt']),
         endedBy: j['endedBy'] as String?,
         rating: (j['rating'] as num?)?.toInt(),
+        ratingEligible: j['canRate'] as bool?,
       );
 }
 
