@@ -742,6 +742,7 @@ class _S19State extends State<S19> {
   /// One request id per set of form values: retrying the same values after a lost response finds the
   /// plan already saved; any edit is a new save, never the old plan returned as if it were the new one.
   final _saveRequestIds = <String, String>{};
+  Map<String, String>? _originalSlots;
   bool _checkingActions = false;
   bool _closing = false;
   bool _editingName = false;
@@ -1107,6 +1108,9 @@ class _S19State extends State<S19> {
       _initOwner(arg);
       if (arg is Map<String, dynamic>) {
         _locked = arg['id'] != null && arg['dose_locked'] == true;
+        // Keep the IDs and unrounded times that accompanied the displayed plan.
+        final slots = arg['schedule_slots'];
+        if (slots is Map) _originalSlots = Map<String, String>.unmodifiable(slots);
         _nameCtrl.text = arg['name']?.toString() ?? '';
         _drugId = arg['commercial_drug_id']?.toString();
         if (_drugId != null) _pickedName = _nameCtrl.text.trim();
@@ -1213,9 +1217,13 @@ class _S19State extends State<S19> {
       if (check == null || !mounted) return;
 
       String planId;
+      final Map<String, String> savedSlots;
       if (edit) {
         planId = '$id';
-        await MedicationTasks.updateMedication(
+        final original = _originalSlots;
+        if (original == null) throw const MedicationScheduleChanged();
+        savedSlots = await MedicationTasks.updateMedication(
+          previousSlots: original,
           id: id,
           name: name,
           form: _selectedForm,
@@ -1263,8 +1271,10 @@ class _S19State extends State<S19> {
           patientId: _ownerId,
         );
         planId = '${row['id']}';
+        savedSlots = row['schedule_slots'] as Map<String, String>;
       }
       final plan = <String, dynamic>{
+        'schedule_slots': savedSlots,
         'id': planId,
         if (_ownerId != null) ...{'patient_id': _ownerId, 'patient_name': _ownerName},
         'name': name,
@@ -1294,6 +1304,9 @@ class _S19State extends State<S19> {
             ? _leave(plan)
             : Navigator.of(context).pushReplacementNamed('s23', arguments: notes, result: plan);
       }
+    } on MedicationScheduleChanged {
+      toast('Lịch uống đã thay đổi. Hãy mở lại thuốc để xem lịch mới trước khi sửa.', error: true,
+          duration: const Duration(seconds: 6));
     } on DuplicateMedication catch (e) {
       toast(e.message, error: true, duration: const Duration(seconds: 6));
     } catch (_) {

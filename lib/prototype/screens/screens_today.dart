@@ -58,6 +58,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    MedicationTasks.doseRefresh.addListener(_loadDoses);
     _ownsDailyTipController = widget.dailyTipController == null;
     _dailyTipController = widget.dailyTipController ?? _createDailyTipController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,6 +146,7 @@ class _S14State extends State<S14> with WidgetsBindingObserver, CustomerTabRefre
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    MedicationTasks.doseRefresh.removeListener(_loadDoses);
     myFullName.removeListener(_nameChanged);
     if (_ownsDailyTipController) _dailyTipController.dispose();
     super.dispose();
@@ -224,8 +226,10 @@ class S15 extends StatefulWidget {
 
 class _S15State extends State<S15> {
   final _takenAt = DateTime.now();
+  final _recorded = <TodayDose>[];
+  final _errors = <TodayDose, String>{};
 
-  /// null = đang ghi; true = đã lên server hết; false = có liều xếp hàng offline.
+  /// Trạng thái đồng bộ của các liều trong _recorded. Lỗi được hiển thị riêng.
   bool? _synced;
   bool _busy = false;
 
@@ -241,13 +245,22 @@ class _S15State extends State<S15> {
               doseQuantity: d.quantity,
               scheduleId: d.scheduleId,
               scheduledTime: d.time,
+              scheduledDate: d.date,
             );
     () async {
       var all = true;
       // Lần lượt, không song song: mỗi liều đọc rồi trừ cùng một số tồn nếu chung thuốc.
       for (final d in widget.doses) {
-        if (!await record(d)) all = false;
+        try {
+          if (!await record(d)) all = false;
+          _recorded.add(d);
+        } on DoseNotApplied catch (e) {
+          _errors[d] = e.message;
+        } catch (_) {
+          _errors[d] = 'Chưa lưu được liều này. Hãy kiểm tra lại trong Hôm nay.';
+        }
       }
+      if (_errors.isNotEmpty) MedicationTasks.doseRefresh.value++;
       if (mounted) setState(() => _synced = all);
     }();
   }
@@ -255,14 +268,21 @@ class _S15State extends State<S15> {
   Future<void> _apply(Future<void> Function(TodayDose) action, String done) async {
     setState(() => _busy = true);
     try {
-      for (final d in widget.doses) {
-        await action(d);
+      for (final d in _recorded.toList()) {
+        try {
+          await action(d);
+        } on DoseNotApplied catch (e) {
+          _errors[d] = e.message;
+          MedicationTasks.doseRefresh.value++;
+        }
+        _recorded.remove(d);
+      }
+      if (_errors.isNotEmpty) {
+        if (mounted) setState(() => _busy = false);
+        return;
       }
       toast(done);
       if (mounted) Navigator.of(context).pop();
-    } on DoseNotApplied catch (e) {
-      toast(e.message, error: true);
-      if (mounted) setState(() => _busy = false);
     } catch (_) {
       toast('Chưa ghi được — cần có mạng.', error: true);
       if (mounted) setState(() => _busy = false);
@@ -271,9 +291,9 @@ class _S15State extends State<S15> {
 
   @override
   Widget build(BuildContext context) {
-    final doses = widget.doses;
-    final single = doses.length == 1;
-    final first = doses.first;
+    final doses = _recorded;
+    final single = widget.doses.length == 1;
+    final first = widget.doses.first;
     final late = classifyDose(
           status: DoseStatus.taken,
           scheduledDate: first.date,
@@ -334,85 +354,98 @@ class _S15State extends State<S15> {
                       RoundIconButton(PhosphorIconsRegular.x, tooltip: 'Đóng', onTap: close),
                     ]),
                     const SizedBox(height: 12),
-                    ShellCard(
-                      radius: 28,
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
-                      child: Column(children: [
-                        Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-                          // Names are listed once, in "Chi tiết liều vừa ghi" below (Fu, 18/11/2026).
-                          for (final _ in doses.take(4))
-                            Container(
-                              width: 52,
-                              height: 60,
-                              decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(14)),
-                              child: const Icon(PhosphorIconsBold.check, size: 24, color: T.green),
-                            ),
+                    if (_synced == null)
+                      Text(syncText, style: serif(16, color: syncColor))
+                    else if (_errors.isNotEmpty)
+                      ShellCard(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Có liều chưa cập nhật được', style: serif(18, weight: FontWeight.w600, color: T.red)),
+                          for (final entry in _errors.entries)
+                            Text('${entry.key.name} · ${entry.value}', style: serif(15, color: T.n700)),
                         ]),
-                        const SizedBox(height: 14),
-                        Tag('Đã ghi nhận ${doses.length} liều'),
-                        const SizedBox(height: 10),
-                        Text(name.isEmpty ? 'Tuyệt vời!' : 'Tuyệt vời, $name ơi!',
-                            textAlign: TextAlign.center, style: serif(26, weight: FontWeight.w700, height: 1.2)),
-                        const SizedBox(height: 6),
-                        Text(
-                            'Bạn đã uống buổi ${slot.label.toLowerCase()} (${first.time}) '
-                            '${late ? 'trễ hơn lịch, lần sau cố gắng đúng giờ nhé.' : 'đúng giờ.'}',
-                            textAlign: TextAlign.center,
-                            style: serif(15, color: T.n700, height: 1.45)),
-                      ]),
-                    ),
-                    const SizedBox(height: 12),
-                    ShellCard(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Row(children: [
-                          const Icon(PhosphorIconsRegular.firstAidKit, size: 22, color: T.green),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text('Chi tiết liều vừa ghi', style: serif(17, weight: FontWeight.w600))),
-                          Text(at, style: serif(14, color: late ? T.red : T.n700)),
-                        ]),
-                        const SizedBox(height: 4),
-                        for (final (i, d) in doses.indexed)
-                          Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            decoration: BoxDecoration(
-                                border: i < doses.length - 1
-                                    ? const Border(bottom: BorderSide(color: T.n200))
-                                    : null),
-                            child: Row(children: [
+                      )
+                    else
+                      ShellCard(
+                        radius: 28,
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                        child: Column(children: [
+                          Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+                            // Names are listed once, in "Chi tiết liều vừa ghi" below (Fu, 18/11/2026).
+                            for (final _ in doses.take(4))
                               Container(
-                                width: 36,
-                                height: 36,
-                                decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
-                                child: const Icon(PhosphorIconsRegular.pill, size: 18, color: T.green),
+                                width: 52,
+                                height: 60,
+                                decoration: BoxDecoration(color: T.greenTint, borderRadius: BorderRadius.circular(14)),
+                                child: const Icon(PhosphorIconsBold.check, size: 24, color: T.green),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                  Text(d.name, style: serif(16, weight: FontWeight.w600)),
-                                  if (d.meta.isNotEmpty) Text(d.meta, style: serif(14, color: T.n700)),
-                                ]),
-                              ),
-                              Tag(d.time),
-                            ]),
-                          ),
-                        const SizedBox(height: 4),
-                        Row(children: [
-                          Icon(syncIcon, size: 18, color: syncColor),
-                          const SizedBox(width: 6),
-                          Text(syncText, style: serif(14, weight: FontWeight.w600, color: syncColor)),
+                          ]),
+                          const SizedBox(height: 14),
+                          Tag('Đã ghi nhận ${doses.length} liều'),
+                          const SizedBox(height: 10),
+                          Text(name.isEmpty ? 'Tuyệt vời!' : 'Tuyệt vời, $name ơi!',
+                              textAlign: TextAlign.center, style: serif(26, weight: FontWeight.w700, height: 1.2)),
+                          const SizedBox(height: 6),
+                          Text(
+                              'Bạn đã uống buổi ${slot.label.toLowerCase()} (${first.time}) '
+                              '${late ? 'trễ hơn lịch, lần sau cố gắng đúng giờ nhé.' : 'đúng giờ.'}',
+                              textAlign: TextAlign.center,
+                              style: serif(15, color: T.n700, height: 1.45)),
                         ]),
-                      ]),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(_synced == true
-                        ? 'Chủ nhóm gia đình có thể xem cập nhật này.'
-                        : 'Chủ nhóm gia đình sẽ thấy cập nhật sau khi đồng bộ.',
-                        style: serif(14, color: T.n700, height: 1.45)),
+                      ),
+                    if (_synced != null && doses.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ShellCard(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Row(children: [
+                            const Icon(PhosphorIconsRegular.firstAidKit, size: 22, color: T.green),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text('Chi tiết liều vừa ghi', style: serif(17, weight: FontWeight.w600))),
+                            Text(at, style: serif(14, color: late ? T.red : T.n700)),
+                          ]),
+                          const SizedBox(height: 4),
+                          for (final (i, d) in doses.indexed)
+                            Container(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              decoration: BoxDecoration(
+                                  border: i < doses.length - 1
+                                      ? const Border(bottom: BorderSide(color: T.n200))
+                                      : null),
+                              child: Row(children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: const BoxDecoration(color: T.greenTint, shape: BoxShape.circle),
+                                  child: const Icon(PhosphorIconsRegular.pill, size: 18, color: T.green),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(d.name, style: serif(16, weight: FontWeight.w600)),
+                                    if (d.meta.isNotEmpty) Text(d.meta, style: serif(14, color: T.n700)),
+                                  ]),
+                                ),
+                                Tag(d.time),
+                              ]),
+                            ),
+                          const SizedBox(height: 4),
+                          Row(children: [
+                            Icon(syncIcon, size: 18, color: syncColor),
+                            const SizedBox(width: 6),
+                            Text(syncText, style: serif(14, weight: FontWeight.w600, color: syncColor)),
+                          ]),
+                        ]),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(_synced == true
+                          ? 'Chủ nhóm gia đình có thể xem cập nhật này.'
+                          : 'Chủ nhóm gia đình sẽ thấy cập nhật sau khi đồng bộ.',
+                          style: serif(14, color: T.n700, height: 1.45)),
+                    ],
                     const SizedBox(height: 16),
                     PrimaryButton('Về trang Hôm nay', icon: PhosphorIconsRegular.house, onTap: close),
                     const SizedBox(height: 10),
                     // Hoàn tác / bỏ qua sửa bản ghi vừa tạo — đang ghi thì chờ.
-                    if (_synced != null)
+                    if (_synced != null && doses.isNotEmpty)
                       Row(children: [
                         Expanded(
                           child: SecondaryButton(_busy ? 'Đang ghi…' : 'Ghi nhầm? Hoàn tác',

@@ -1102,13 +1102,13 @@ class _S51State extends State<S51Bookings>
         const SizedBox(height: 10),
         if (fromMe)
           SecondaryButton(mine ? 'Đang rút…' : 'Rút đề nghị',
-              onTap: busy ? null : () => _act(b, () => _repo.withdrawChange(b.id), 'Đã rút đề nghị đổi giờ'))
+              onTap: busy ? null : () => _act(b, () => _repo.withdrawChange(b.id, proposalId: p.id), 'Đã rút đề nghị đổi giờ'))
         else ...[
           PrimaryButton(mine ? 'Đang gửi…' : 'Đồng ý giờ mới',
-              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, accept: true), 'Đã đổi giờ hẹn')),
+              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, proposalId: p.id, accept: true), 'Đã đổi giờ hẹn')),
           const SizedBox(height: 8),
           SecondaryButton('Giữ giờ cũ',
-              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, accept: false), 'Đã giữ giờ hẹn cũ')),
+              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, proposalId: p.id, accept: false), 'Đã giữ giờ hẹn cũ')),
         ],
       ]);
     }

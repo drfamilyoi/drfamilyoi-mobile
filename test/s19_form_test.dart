@@ -1,8 +1,14 @@
+import 'dart:convert';
+import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_rx.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 Widget _s19(Map<String, dynamic>? args) => MaterialApp(
       onGenerateRoute: (_) => MaterialPageRoute<void>(
@@ -12,6 +18,34 @@ Widget _s19(Map<String, dynamic>? args) => MaterialApp(
     );
 
 void main() {
+  testWidgets('S19 gửi giờ gốc dù lịch đổi sau khi mở biểu mẫu', (tester) async {
+    final requests = <http.Request>[];
+    MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false), httpClient: MockClient((r) async {
+      requests.add(r);
+      return http.Response(jsonEncode({'code': '23514', 'message': 'MEDICATION_SCHEDULE_CHANGED'}), 400,
+          headers: {'content-type': 'application/json'}, request: r);
+    }));
+    addTearDown(() => MedicationTasks.testClient = null);
+    final slots = {'slot': '08:00:00'};
+    await tester.pumpWidget(MaterialApp(
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        settings: RouteSettings(name: 's19', arguments: {
+          'id': 'p1', 'name': 'A', 'duration_days': 7, 'stock_quantity': 10,
+          'alarm_times': ['08:00'], 'schedule_slots': slots,
+        }),
+        builder: (_) => S19(check: (_, _) async => const MedicationCheck()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    slots['slot'] = '09:00:00';
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    expect(requests.single.url.path, '/rest/v1/rpc/save_medication_schedule');
+    expect(jsonDecode(requests.single.body)['p_previous_slots'], {'slot': '08:00:00'});
+    expect(find.byType(S19), findsOneWidget);
+  });
+
   group('resizeTimes', () {
     List<String> resize(List<String> t, int n) => S19Times.resize(t, n);
 

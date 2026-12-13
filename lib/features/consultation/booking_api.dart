@@ -195,8 +195,8 @@ abstract interface class BookingRepository {
 
   /// 188 · [startsAt] verbatim from `/slots`. Patient + requested = move; otherwise a proposal (D5).
   Future<Booking> reschedule(String id, String startsAt);
-  Future<Booking> answerChange(String id, {required bool accept});
-  Future<Booking> withdrawChange(String id);
+  Future<Booking> answerChange(String id, {required String proposalId, required bool accept});
+  Future<Booking> withdrawChange(String id, {required String proposalId});
 }
 
 abstract interface class ClosedBookingPageSource {
@@ -297,11 +297,11 @@ class HttpBookingRepository implements BookingRepository, ClosedBookingPageSourc
   Future<Booking> reschedule(String id, String startsAt) =>
       _request('POST', '/${_id(id)}/reschedule', _booking, body: {'startsAt': startsAt});
   @override
-  Future<Booking> answerChange(String id, {required bool accept}) =>
-      _request('POST', '/${_id(id)}/reschedule/answer', _booking, body: {'accept': accept});
+  Future<Booking> answerChange(String id, {required String proposalId, required bool accept}) =>
+      _request('POST', '/${_id(id)}/reschedule/answer', _booking, body: {'proposalId': proposalId, 'accept': accept});
   @override
-  Future<Booking> withdrawChange(String id) =>
-      _request('POST', '/${_id(id)}/reschedule/withdraw', _booking, body: const {});
+  Future<Booking> withdrawChange(String id, {required String proposalId}) =>
+      _request('POST', '/${_id(id)}/reschedule/withdraw', _booking, body: {'proposalId': proposalId});
 
   static Booking _booking(Map<String, dynamic> j) =>
       Booking.fromJson(j['booking'] as Map<String, dynamic>);
@@ -385,7 +385,7 @@ String bookingError(ConsultationFailure e) => switch (e.code) {
     'Phòng tư vấn mở từ 5 phút trước giờ hẹn tới hết giờ hẹn, và chỉ cho lịch đã xác nhận.',
   4105 => 'Lịch hẹn này không còn đổi hoặc huỷ được nữa.',
   4106 => 'Đang có một đề nghị đổi giờ chờ trả lời. Trả lời hoặc rút đề nghị đó trước.',
-  4107 => 'Đề nghị đổi giờ đã hết hạn hoặc đã được xử lý.',
+  4107 => 'Đề nghị đổi giờ đã thay đổi hoặc hết hạn. Vui lòng kiểm tra lại lịch.',
   _ => e.message,
 };
 

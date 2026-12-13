@@ -214,7 +214,7 @@ class OcrDraft {
       stockQuantity: quantity != null && !longTerm ? quantity : null,
       patientId: patientId,
     );
-    return asPlan('${row['id']}', t);
+    return {...asPlan('${row['id']}', t), 'schedule_slots': row['schedule_slots']};
   }
 }
 

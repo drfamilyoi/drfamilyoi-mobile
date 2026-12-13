@@ -650,6 +650,7 @@ class _S25State extends State<S25> {
   bool _test = false;
   String _time = '';
   List<AlarmDose> _doses = const [];
+  final _rejected = <String, String>{};
   final _done = <String, String>{}; // payload → DoseStatus.taken | skipped
   final _busy = <String>{};
   SnoozeSettings _snooze = const SnoozeSettings();
@@ -715,7 +716,7 @@ class _S25State extends State<S25> {
     if (mounted) setState(() => _snooze = s);
   }
 
-  List<AlarmDose> get _pending => [for (final d in _doses) if (!_done.containsKey(d.payload)) d];
+  List<AlarmDose> get _pending => [for (final d in _doses) if (!_done.containsKey(d.payload) && !_rejected.containsKey(d.payload)) d];
 
   void _onIncoming() => _merge(MedicationTasks.incomingAlarm.value.split('\n'));
 
@@ -730,43 +731,35 @@ class _S25State extends State<S25> {
   bool _waitingForDoseSync = false;
   String get _doseTakenMessage => _waitingForDoseSync ? 'Đã ghi nhận trên máy, chờ đồng bộ' : 'Đã ghi nhận uống thuốc';
 
-  Future<void> _take(AlarmDose d) async {
-    if (_busy.contains(d.payload) || _done.containsKey(d.payload)) return;
-    setState(() => _busy.add(d.payload));
-    if (!_test && !await MedicationTasks.takeAlarmDose(d)) _waitingForDoseSync = true;
-    if (!mounted) return;
-    setState(() {
-      _busy.remove(d.payload);
-      _done[d.payload] = DoseStatus.taken;
-    });
-    if (_pending.isEmpty) await _close(_doseTakenMessage, _doses.map((d) => d.payload));
-  }
-
-  Future<void> _skip(AlarmDose d) async {
-    if (_busy.contains(d.payload) || _done.containsKey(d.payload)) return;
-    setState(() => _busy.add(d.payload));
-    try {
-      if (!_test) await MedicationTasks.skipAlarmDose(d);
-      if (!mounted) return;
-      setState(() => _done[d.payload] = DoseStatus.skipped);
-    } catch (_) {
-      toast('Cần có mạng để bỏ qua liều này', error: true);
-    } finally {
-      if (mounted) setState(() => _busy.remove(d.payload));
+  Future<void> _record(List<AlarmDose> doses, {bool skip = false}) async {
+    if (_busy.isNotEmpty || doses.isEmpty || _finished) return;
+    setState(() => _busy.addAll(doses.map((d) => d.payload)));
+    var refresh = false;
+    for (final d in doses) {
+      try {
+        if (!_test) {
+          if (skip) {
+            await MedicationTasks.skipAlarmDose(d);
+          } else if (!await MedicationTasks.takeAlarmDose(d)) {
+            _waitingForDoseSync = true;
+          }
+        }
+        _done[d.payload] = skip ? DoseStatus.skipped : DoseStatus.taken;
+      } on DoseNotApplied catch (e) {
+        _rejected[d.payload] = e.message;
+        refresh = true;
+      } catch (_) {
+        toast(skip ? 'Cần có mạng để bỏ qua liều này' : 'Chưa ghi được liều này. Hãy thử lại.', error: true);
+      }
     }
-    if (mounted && _pending.isEmpty) await _close(_waitingForDoseSync ? _doseTakenMessage : 'Đã ghi nhận', _doses.map((d) => d.payload));
-  }
-
-  Future<void> _takeAll() async {
-    final pending = _pending;
-    setState(() => _busy.addAll(pending.map((d) => d.payload)));
-    for (final d in pending) {
-      if (!_test && !await MedicationTasks.takeAlarmDose(d)) _waitingForDoseSync = true;
-      _done[d.payload] = DoseStatus.taken;
-    }
+    if (refresh) MedicationTasks.doseRefresh.value++;
     if (!mounted) return;
     setState(() => _busy.clear());
-    await _close(_doseTakenMessage, _doses.map((d) => d.payload));
+    // Leave refused doses visible until dismissed. Never acknowledge a new
+    // alarm that arrived while the previous batch was being written.
+    if (_pending.isEmpty && _rejected.isEmpty) {
+      await _close(skip && !_waitingForDoseSync ? 'Đã ghi nhận' : _doseTakenMessage, _done.keys);
+    }
   }
 
   /// Volume/power button (DFOI-395): only when the snooze button itself would be usable;
@@ -784,21 +777,22 @@ class _S25State extends State<S25> {
       _loadSnooze();
       return;
     }
-    await _close(_snooze.label.replaceFirst('Nhắc lại', 'Sẽ nhắc lại'), _done.keys);
+    await _close(_snooze.label.replaceFirst('Nhắc lại', 'Sẽ nhắc lại'), [..._done.keys, ..._rejected.keys]);
   }
 
   /// Chuông chỉ tắt cho các liều [handled]. Có liều reo đến mà màn chưa kịp thấy thì ở lại
   /// và hiện thêm liều đó, không đóng màn trong lúc chuông còn kêu.
-  Future<void> _close(String message, Iterable<String> handled) async {
+  Future<void> _close(String? message, Iterable<String> handled) async {
     final rest = await MedicationTasks.resolveAlarm(handled.toList());
     final have = {for (final d in _doses) d.payload};
     if (rest.any((p) => !have.contains(p))) {
       _merge(rest);
       return;
     }
+    if (message == null && _pending.isNotEmpty) return;
     _finished = true;
     if (!mounted) return;
-    toast(message);
+    if (message != null) toast(message);
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     } else {
@@ -808,7 +802,9 @@ class _S25State extends State<S25> {
 
   Widget _row(AlarmDose d) {
     final status = _done[d.payload];
+    final rejection = _rejected[d.payload];
     final busy = _busy.contains(d.payload);
+    final enabled = status == null && rejection == null && _busy.isEmpty;
     final taken = status == DoseStatus.taken;
     final skipped = status == DoseStatus.skipped;
     final slot = Slot.of(d.time.isNotEmpty ? d.time : _time);
@@ -841,7 +837,9 @@ class _S25State extends State<S25> {
                     style: serif(18, weight: FontWeight.w600, height: 1.3, color: skipped ? T.n500 : T.ink)),
                 if (d.meta.isNotEmpty)
                   Text(d.meta, style: serif(15, color: T.n700, height: 1.4)),
-                if (skipped)
+                if (rejection != null)
+                  Text(rejection, style: serif(14, color: T.red))
+                else if (skipped)
                   Text('Đã bỏ qua', style: serif(14, color: T.n700))
                 else if (status == null)
                   TextButton(
@@ -851,7 +849,7 @@ class _S25State extends State<S25> {
                       alignment: Alignment.centerLeft,
                       foregroundColor: T.n700,
                     ),
-                    onPressed: busy ? null : () => _skip(d),
+                    onPressed: enabled ? () => _record([d], skip: true) : null,
                     child: const Text('Bỏ qua'),
                   ),
               ],
@@ -861,10 +859,12 @@ class _S25State extends State<S25> {
           Semantics(
             container: true,
             button: true,
-            enabled: !busy && status == null,
-            label: taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
+            enabled: enabled,
+            label: rejection != null
+                ? 'Chưa cập nhật được ${d.name}'
+                : taken ? 'Đã uống ${d.name}' : 'Đánh dấu đã uống ${d.name}',
             child: GestureDetector(
-              onTap: busy || status != null ? null : () => _take(d),
+              onTap: enabled ? () => _record([d]) : null,
               child: Container(
                 width: 48,
                 height: 56,
@@ -875,11 +875,13 @@ class _S25State extends State<S25> {
                 ),
                 child: busy
                     ? const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(strokeWidth: 2))
-                    : taken
-                        ? const Icon(PhosphorIconsBold.check, size: 22, color: T.green)
-                        : skipped
-                            ? const Icon(PhosphorIconsBold.minus, size: 20, color: T.n500)
-                            : const Icon(PhosphorIconsRegular.checkCircle, size: 24, color: T.green),
+                    : rejection != null
+                        ? const Icon(PhosphorIconsRegular.warning, size: 22, color: T.red)
+                        : taken
+                            ? const Icon(PhosphorIconsBold.check, size: 22, color: T.green)
+                            : skipped
+                                ? const Icon(PhosphorIconsBold.minus, size: 20, color: T.n500)
+                                : const Icon(PhosphorIconsRegular.checkCircle, size: 24, color: T.green),
               ),
             ),
           ),
@@ -968,10 +970,14 @@ class _S25State extends State<S25> {
                     top: false,
                     child: Column(
                       children: [
-                        PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống',
-                            icon: PhosphorIconsRegular.checkCircle,
-                            onTap: pending.isEmpty || _busy.isNotEmpty ? null : _takeAll),
-                        if (_snooze.enabled && _snooze.canSnooze) ...[
+                        if (pending.isEmpty && _rejected.isNotEmpty)
+                          PrimaryButton('Đóng chuông',
+                              onTap: () => _close(null, [..._done.keys, ..._rejected.keys]))
+                        else
+                          PrimaryButton(pending.length > 1 ? 'Tôi đã uống tất cả' : 'Tôi đã uống',
+                              icon: PhosphorIconsRegular.checkCircle,
+                              onTap: pending.isEmpty || _busy.isNotEmpty ? null : () => _record(pending)),
+                        if (pending.isNotEmpty && _snooze.enabled && _snooze.canSnooze) ...[
                           const SizedBox(height: 8),
                           SecondaryButton(_snooze.label,
                               icon: PhosphorIconsRegular.alarm,

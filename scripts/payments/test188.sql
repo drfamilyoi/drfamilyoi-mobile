@@ -12,6 +12,7 @@ declare
   v_race    uuid;  -- CONFIRMED: khung đề nghị bị lấy trước khi đồng ý; từ chối; rút; hết hạn
   v_past    uuid;  -- CONFIRMED đã qua giờ, không ai vào
   v_payment uuid;
+  v_proposal uuid;
   v_far     timestamptz := date_trunc('minute', now()) - interval '400 days 7 minutes';
   r         jsonb;
   v_out     jsonb := '{}'::jsonb;
@@ -62,6 +63,7 @@ begin
 
   -- 3 · Đề nghị giữ khung; một đề nghị mỗi lịch; không tự trả lời; đồng ý thì dời, khung cũ trống.
   r := public.consultation_booking_change('reschedule', v_pharm, jsonb_build_object('id', v_conf, 'startsAt', v_s[5]));
+  v_proposal := (r #>> '{data,booking,proposal,id}')::uuid;
   v_out := v_out || jsonb_build_object(
     'ok_propose', r->>'code' = '0' and r #>> '{data,notify,type}' = 'BOOKING_CHANGE_PROPOSED'
                   and r #>> '{data,notify,role}' = 'PATIENT'
@@ -83,48 +85,52 @@ begin
   end;
   r := public.consultation_booking_change('reschedule', v_patient, jsonb_build_object('id', v_conf, 'startsAt', v_s[6]));
   v_out := v_out || jsonb_build_object('ok_second_pending_refused', r->>'code' = '4106');
-  r := public.consultation_booking_change('answer', v_pharm, jsonb_build_object('id', v_conf, 'accept', true));
+  r := public.consultation_booking_change('answer', v_pharm, jsonb_build_object('id', v_conf, 'proposalId', v_proposal, 'accept', true));
   v_out := v_out || jsonb_build_object('ok_own_answer_refused', r->>'code' = '4001');
-  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_conf, 'accept', true));
+  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_conf, 'proposalId', v_proposal, 'accept', true));
   v_out := v_out || jsonb_build_object(
     'ok_accept', r->>'code' = '0' and (select starts_at from public.consultation_bookings where id = v_conf) = v_s[5]
                  and r #>> '{data,booking,status}' = 'CONFIRMED' and r #>> '{data,notify,type}' = 'BOOKING_CHANGE_ACCEPTED',
     'ok_accept_frees_old', exists (select 1 from dfoi_consultation.booking_free_slots(v_pharm, now()) f where f.starts_at = v_s[2]));
-  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_conf, 'accept', true));
+  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_conf, 'proposalId', v_proposal, 'accept', true));
   v_out := v_out || jsonb_build_object('ok_accept_repeat', r->>'code' = '0' and r #> '{data,notify}' is null);
 
   -- 4 · Đua: khung đề nghị bị một lịch khác lấy (như checkout trả xong) — 4101, giờ cũ giữ nguyên, đề nghị nhả.
   r := public.consultation_booking_change('reschedule', v_pharm, jsonb_build_object('id', v_race, 'startsAt', v_s[6]));
+  v_proposal := (r #>> '{data,booking,proposal,id}')::uuid;
   insert into public.consultation_bookings (patient_id, pharmacist_id, starts_at, ends_at, topic, status, expires_at)
   values (v_stranger, v_pharm, v_s[6], v_e[6], 'TEST188 squat', 'REQUESTED', now() + interval '1 hour');
-  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'accept', true));
+  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'proposalId', v_proposal, 'accept', true));
   v_out := v_out || jsonb_build_object(
     'ok_race_lost', r->>'code' = '4101' and (select starts_at from public.consultation_bookings where id = v_race) = v_s[3]
                     and not exists (select 1 from public.consultation_booking_proposals where booking_id = v_race and status = 'OPEN'));
 
   -- 5 · Từ chối giữ giờ cũ; bệnh nhân đề nghị trên lịch đã xác nhận (không dời thẳng); rút; rút lặp.
   r := public.consultation_booking_change('reschedule', v_pharm, jsonb_build_object('id', v_race, 'startsAt', v_s[2]));
-  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'accept', false));
+  v_proposal := (r #>> '{data,booking,proposal,id}')::uuid;
+  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'proposalId', v_proposal, 'accept', false));
   v_out := v_out || jsonb_build_object(
     'ok_decline', r->>'code' = '0' and r #>> '{data,notify,type}' = 'BOOKING_CHANGE_DECLINED'
                   and (select starts_at from public.consultation_bookings where id = v_race) = v_s[3]
                   and exists (select 1 from dfoi_consultation.booking_free_slots(v_pharm, now()) f where f.starts_at = v_s[2]));
   r := public.consultation_booking_change('reschedule', v_patient, jsonb_build_object('id', v_race, 'startsAt', v_s[2]));
+  v_proposal := (r #>> '{data,booking,proposal,id}')::uuid;
   v_out := v_out || jsonb_build_object(
     'ok_patient_proposes', r->>'code' = '0' and r #>> '{data,booking,proposal,proposedBy}' = 'PATIENT'
                            and (select starts_at from public.consultation_bookings where id = v_race) = v_s[3]);
-  r := public.consultation_booking_change('withdraw', v_patient, jsonb_build_object('id', v_race));
+  r := public.consultation_booking_change('withdraw', v_patient, jsonb_build_object('id', v_race, 'proposalId', v_proposal));
   v_out := v_out || jsonb_build_object(
     'ok_withdraw_proposal', r->>'code' = '0' and r #> '{data,notify}' is null
                             and not exists (select 1 from public.consultation_booking_proposals where booking_id = v_race and status = 'OPEN'));
-  r := public.consultation_booking_change('withdraw', v_patient, jsonb_build_object('id', v_race));
+  r := public.consultation_booking_change('withdraw', v_patient, jsonb_build_object('id', v_race, 'proposalId', v_proposal));
   v_out := v_out || jsonb_build_object('ok_withdraw_repeat2', r->>'code' = '0');
 
   -- 6 · Hết hạn: trả lời đề nghị đã quá hạn → 4107, khung trống lại.
   r := public.consultation_booking_change('reschedule', v_pharm, jsonb_build_object('id', v_race, 'startsAt', v_s[2]));
+  v_proposal := (r #>> '{data,booking,proposal,id}')::uuid;
   update public.consultation_booking_proposals set expires_at = now() - interval '1 second'
    where booking_id = v_race and status = 'OPEN';
-  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'accept', true));
+  r := public.consultation_booking_change('answer', v_patient, jsonb_build_object('id', v_race, 'proposalId', v_proposal, 'accept', true));
   v_out := v_out || jsonb_build_object(
     'ok_expired', r->>'code' = '4107'
                   and exists (select 1 from dfoi_consultation.booking_free_slots(v_pharm, now()) f where f.starts_at = v_s[2]));

@@ -873,16 +873,16 @@ class _P47BookingRequestState extends State<P47BookingRequest>
             const SizedBox(height: 9),
             if (b.proposal!.proposedBy == 'PHARMACIST')
               Btn.outline('Rút đề nghị',
-                  busy: _busy, onTap: () => _change(() => _repo.withdrawChange(_id!), 'Đã rút đề nghị'))
+                  busy: _busy, onTap: () => _change(() => _repo.withdrawChange(b.id, proposalId: b.proposal!.id), 'Đã rút đề nghị'))
             else ...[
               Btn('Đồng ý giờ mới',
                   size: 14,
                   busy: _busy,
-                  onTap: () => _change(() => _repo.answerChange(_id!, accept: true), 'Đã đổi giờ hẹn')),
+                  onTap: () => _change(() => _repo.answerChange(b.id, proposalId: b.proposal!.id, accept: true), 'Đã đổi giờ hẹn')),
               const SizedBox(height: 9),
               Btn.outline('Giữ giờ cũ',
                   enabled: !_busy,
-                  onTap: () => _change(() => _repo.answerChange(_id!, accept: false), 'Đã giữ giờ cũ')),
+                  onTap: () => _change(() => _repo.answerChange(b.id, proposalId: b.proposal!.id, accept: false), 'Đã giữ giờ cũ')),
             ],
           ] else if (b != null && b.canReschedule) ...[
             const SizedBox(height: 9),

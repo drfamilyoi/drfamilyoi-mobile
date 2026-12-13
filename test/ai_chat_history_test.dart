@@ -28,6 +28,7 @@ class _FakeStore extends AiChatStore {
   List<AiChatSession> sessionList = [];
   Map<String, List<AiTurn>> msgs = {};
   final created = <String>[];
+  final exchangeAttempts = <String?>[];
   final saved = <(String, String, String)>[]; // sessionId, question, reply
   final deleted = <String>[];
   bool deletedAll = false;
@@ -71,6 +72,7 @@ class _FakeStore extends AiChatStore {
 
   @override
   Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
+    exchangeAttempts.add(exchangeId);
     if (saveError != null) throw saveError!;
     saved.add((id, q, r.reply));
     return ++_msgId;
@@ -242,7 +244,11 @@ void main() {
   });
 
   test('lưu lại câu trả lời đã có theo đúng thứ tự trong cùng hội thoại', () async {
-    final c = make();
+    var calls = 0;
+    final c = make((turns) {
+      calls++;
+      return _ok(turns);
+    });
     store.saveError = Exception('rls');
     await c.send('a');
     await c.saving;
@@ -251,6 +257,9 @@ void main() {
     expect(c.historySaveFailed, isTrue);
     store.saveError = null;
     await c.retryHistorySave();
+    expect(calls, 1);
+    expect(store.exchangeAttempts.first, isNotNull);
+    expect(store.exchangeAttempts, [store.exchangeAttempts.first, store.exchangeAttempts.first]);
     expect(c.historySaveFailed, isFalse);
     expect(c.turns.length, 2);
     expect(store.saved.map((e) => e.$2), ['a']);

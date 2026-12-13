@@ -13,7 +13,7 @@ import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_repository.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/consultation/consultation_routing.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/screens/bookings.dart';
-import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show Avatar, PrimaryButton, ShellCard, scaffoldMessengerKey;
+import 'package:drfamilyoi_mobile_pharmacist/prototype/design.dart' show Avatar, PrimaryButton, scaffoldMessengerKey;
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/booking_views.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_payment_view.dart';
 import 'package:drfamilyoi_mobile_pharmacist/screens/consultation/consultation_views.dart'
@@ -88,8 +88,8 @@ BookingSlot slot(String startsAt) => BookingSlot(
 class FakeBookings implements BookingRepository {
   final cancels = <(String, String?)>[];
   final reschedules = <(String, String)>[];
-  final answers = <(String, bool)>[];
-  final withdraws = <String>[];
+  final answers = <(String, String, bool)>[];
+  final withdraws = <(String, String)>[];
 
   @override
   Future<Booking> cancel(String id, {String? reason}) async {
@@ -104,14 +104,14 @@ class FakeBookings implements BookingRepository {
   }
 
   @override
-  Future<Booking> answerChange(String id, {required bool accept}) async {
-    answers.add((id, accept));
+  Future<Booking> answerChange(String id, {required String proposalId, required bool accept}) async {
+    answers.add((id, proposalId, accept));
     return current;
   }
 
   @override
-  Future<Booking> withdrawChange(String id) async {
-    withdraws.add(id);
+  Future<Booking> withdrawChange(String id, {required String proposalId}) async {
+    withdraws.add((id, proposalId));
     return current;
   }
 
@@ -318,7 +318,7 @@ void main() {
     expect(find.text('Đề nghị giờ khác'), findsNothing);
     await tester.tap(find.text('Giữ giờ cũ'));
     await tester.pumpAndSettle();
-    expect(repo.answers, [(bookingId, false)]);
+    expect(repo.answers, [(bookingId, proposal.id, false)]);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -371,7 +371,7 @@ void main() {
     expect(find.text('Đổi giờ'), findsNothing);
     await tester.tap(find.text('Đồng ý giờ mới'));
     await tester.pumpAndSettle();
-    expect(repo.answers, [(bookingId, true)]);
+    expect(repo.answers, [(bookingId, proposal.id, true)]);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -441,8 +441,8 @@ void main() {
     );
     await repo.cancel(bookingId, reason: '  ');
     await repo.reschedule(bookingId, '2026-10-16T09:00:00+07:00');
-    await repo.answerChange(bookingId, accept: false);
-    await repo.withdrawChange(bookingId);
+    await repo.answerChange(bookingId, proposalId: 'p1', accept: false);
+    await repo.withdrawChange(bookingId, proposalId: 'p2');
     expect([for (final r in sent) r.url.path], [
       '/api/v1/bookings/$bookingId/cancel',
       '/api/v1/bookings/$bookingId/reschedule',
@@ -452,8 +452,8 @@ void main() {
     expect([for (final r in sent) jsonDecode(r.body)], [
       {'reason': null},
       {'startsAt': '2026-10-16T09:00:00+07:00'},
-      {'accept': false},
-      {},
+      {'proposalId': 'p1', 'accept': false},
+      {'proposalId': 'p2'},
     ]);
   });
 
