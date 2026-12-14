@@ -213,6 +213,14 @@ void main() {
       expect(c.turns.last.feedback!.note, isNull);
     });
 
+    test('B: a short note is kept as-is (FE-24/04)', () async {
+      final t = await sent();
+      await c.vote(t, 'down');
+      await c.setReason(t, 'OTHER', note: 'a');
+      expect(c.turns.last.feedback!.reason, 'OTHER');
+      expect(c.turns.last.feedback!.note, 'a');
+    });
+
     test('open carries ids and feedback', () async {
       store.msgs['x'] = [
         const AiTurn.user('q'),

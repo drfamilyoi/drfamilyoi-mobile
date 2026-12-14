@@ -55,7 +55,8 @@ async function setup() {
     fn(138, 'private.order_push'), fn(153, 'private.order_new_push'), fn(153, 'private.order_route_next'),
     fn(182, 'private.order_item_rx'), fn(187, 'public.order_create'), fn(187, 'public.order_received'),
   ].join('\n'));
-  for (let n = 188; n <= 199; n++) await db.exec(migration(n));
+  await db.exec(migration('188_booking'));
+  for (let n = 189; n <= 199; n++) await db.exec(migration(n));
   await db.exec(migration(199)); // must also be safe to reapply
   const {rows} = await db.query(`
     select has_function_privilege('authenticated', 'public.consultation_booking_change(text,uuid,jsonb)', 'execute') as direct_booking,
