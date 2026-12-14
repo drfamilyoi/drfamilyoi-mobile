@@ -413,7 +413,7 @@ class _DrFamilyOiAppState extends State<DrFamilyOiApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // 🐴 ponytail: automatically sync offline doses whenever app is resumed
+      // ponytail: automatically sync offline doses whenever app is resumed
       MedicationTasks.syncOfflineData().ignore();
       consultationRouter.retryPending();
     }
