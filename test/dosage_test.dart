@@ -18,6 +18,10 @@ void main() {
       expect(fmtQty(0.5), '0,5');
       expect(fmtQty(1.25), '1,25');
     });
+    test('N: fmtQty(1.5) và fmtQty(0.50) gọi trực tiếp (FE-25/05, 06)', () {
+      expect(fmtQty(1.5), '1,5');
+      expect(fmtQty(0.50), '0,5');
+    });
     test('nhận cả dấu phẩy lẫn dấu chấm', () {
       expect(parseQty('1,5'), 1.5);
       expect(parseQty(' 0.5 '), 0.5);
