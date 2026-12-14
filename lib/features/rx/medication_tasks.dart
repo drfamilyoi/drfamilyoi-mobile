@@ -1352,7 +1352,12 @@ class MedicationTasks {
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
   static bool trackingEnded(Map<String, dynamic> medication, {DateTime? now}) {
-    if (medication['status'] == 'COMPLETED') return true;
+    final status = medication['status'];
+    if (status == 'COMPLETED' ||
+        status == 'INACTIVE' ||
+        medication['tracking_ended_at'] != null) {
+      return true;
+    }
     final end = medication['end_date'] as DateTime?;
     if (medication['long_term'] == true || end == null) return false;
     final today = now ?? DateTime.now();
