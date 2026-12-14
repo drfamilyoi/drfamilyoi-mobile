@@ -1204,17 +1204,13 @@ class _P05PendingReviewState extends State<P05PendingReview> {
                   icon: PhosphorIconsDuotone.checkCircle,
                   title: 'Nhận hồ sơ',
                   subtitle: _when(status.submittedAt) ?? '—'),
-              const StepRow(
-                  icon: PhosphorIconsDuotone.checkCircle,
-                  title: 'Kiểm tra giấy tờ',
-                  subtitle: 'Đã hoàn tất'),
               StepRow(
                   icon: rejected
                       ? PhosphorIconsDuotone.xCircle
                       : PhosphorIconsDuotone.circleDashed,
                   iconColor: rejected ? T.red : T.primary,
                   title: 'Đối chiếu chứng chỉ hành nghề',
-                  subtitle: rejected ? 'Bị từ chối' : 'Đang thẩm định',
+                  subtitle: rejected ? 'Cần xem phản hồi của quản trị viên' : 'Chờ quản trị viên thẩm định',
                   subColor: rejected ? T.redDeep : T.deep),
               const StepRow(
                   icon: PhosphorIconsDuotone.circle,

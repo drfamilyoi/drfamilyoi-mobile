@@ -304,6 +304,47 @@ void main() {
     expect(repo.creates, 0);
     await hub.stop(tester);
   });
+
+  /// GET /payments/pay-1 stays PENDING; POST …/cancel answers [cancelAnswer].
+  ConsultationCheckoutApi cancellable(List<http.Request> sent, Map<String, dynamic> cancelAnswer) =>
+      ConsultationCheckoutApi(
+        client: MockClient((req) async {
+          sent.add(req);
+          if (req.url.path == '/api/v1/consultations/checkout') {
+            return http.Response(jsonEncode({'code': 0, 'message': 'OK', 'data': _checkoutData()}), 201,
+                headers: _json);
+          }
+          final body = req.url.path == '/payments/pay-1/cancel' ? cancelAnswer : {'status': 'PENDING'};
+          return http.Response(jsonEncode({'paymentId': 'pay-1', ...body}), 200, headers: _json);
+        }),
+        baseUrl: Uri.parse('https://be.test'),
+        identity: () => const ConsultationIdentity('u1', 'tok'),
+      );
+
+  testWidgets('"Huỷ thanh toán" calls /cancel and shows that no money was taken', (tester) async {
+    final sent = <http.Request>[];
+    await _open(tester, _view(cancellable(sent, {'status': 'CANCELLED'}), []));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester);
+    expect(find.text('Rời màn, thanh toán vẫn mở'), findsOneWidget);
+    expect(find.text('Huỷ'), findsNothing);
+    await tester.tap(find.text('Huỷ thanh toán'));
+    await _tick(tester);
+    expect(sent.where((r) => r.method == 'POST' && r.url.path == '/payments/pay-1/cancel'), hasLength(1));
+    expect(find.text('Thanh toán không thành công'), findsOneWidget);
+  });
+
+  testWidgets('"Huỷ thanh toán" after the gateway already took the money closes with the booking', (tester) async {
+    final sent = <http.Request>[];
+    final popped = await _open(
+        tester, _view(cancellable(sent, {'status': 'PAID', 'bookingId': 'b1'}), [], startsAt: '2026-10-30T02:00:00Z'));
+    await tester.tap(find.text('Thanh toán 60.000₫'));
+    await _tick(tester);
+    await tester.tap(find.text('Huỷ thanh toán'));
+    await _tick(tester);
+    await tester.pumpAndSettle();
+    expect(popped.single, isA<ConsultationPaid>().having((p) => p.bookingId, 'bookingId', 'b1'));
+  });
 }
 
 class _FeeDirectory extends hub.HubRepository {

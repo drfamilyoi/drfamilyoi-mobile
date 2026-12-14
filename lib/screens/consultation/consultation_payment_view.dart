@@ -73,7 +73,7 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
   String _gateway = 'VNPAY';
   _Stage _stage = _Stage.choose;
   String? _error, _refundReason;
-  bool _slotTaken = false, _checking = false, _closed = false;
+  bool _slotTaken = false, _checking = false, _closed = false, _cancelling = false;
   ConsultationCheckout? _checkout;
   late ConsultationFee _fee = widget.fee;
   String _attempt = newAttachmentId();
@@ -199,30 +199,59 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
     setState(() => _error = ok ? null : 'Không mở được trang thanh toán. Bấm "Mở lại trang thanh toán" để thử lại.');
   }
 
+  /// Applies a terminal payment status returned by either polling or cancellation.
+  bool _apply(ConsultationPaymentStatus status) {
+    if ((status.status == 'PAID' || status.status == 'SETTLED') &&
+        (status.sessionId != null || status.bookingId != null || status.planRequestId != null)) {
+      _leave(ConsultationPaid(
+          sessionId: status.sessionId, bookingId: status.bookingId, planRequestId: status.planRequestId));
+      return true;
+    }
+    final refunded = status.status == 'REFUND_PENDING' || status.status == 'REFUNDED';
+    if (!refunded && status.status != 'FAILED' && status.status != 'CANCELLED') return false;
+    _timer?.cancel();
+    setState(() {
+      _stage = refunded ? _Stage.refunded : _Stage.failed;
+      _refundReason = status.refundReason;
+    });
+    return true;
+  }
+
   Future<void> _check({bool manual = false}) async {
     final c = _checkout;
-    if (c == null || _checking || _closed || _stage != _Stage.waiting) return;
+    if (c == null || _checking || _cancelling || _closed || _stage != _Stage.waiting) return;
     _checking = true;
     try {
       final s = await _api.status(c.paymentId);
-      if (!mounted || _closed) return;
-      if ((s.status == 'PAID' || s.status == 'SETTLED') &&
-          (s.sessionId != null || s.bookingId != null || s.planRequestId != null)) {
-        _leave(ConsultationPaid(sessionId: s.sessionId, bookingId: s.bookingId, planRequestId: s.planRequestId));
-        return;
-      }
-      final refunded = s.status == 'REFUND_PENDING' || s.status == 'REFUNDED';
-      if (!refunded && s.status != 'FAILED' && s.status != 'CANCELLED') return; // PENDING, PAID chưa gắn phiên, lạ: hỏi tiếp
-      _timer?.cancel();
-      setState(() {
-        _stage = refunded ? _Stage.refunded : _Stage.failed;
-        _refundReason = s.refundReason;
-      });
+      if (!mounted || _closed || _cancelling || _stage != _Stage.waiting || _checkout != c) return;
+      _apply(s);
     } on ConsultationFailure catch (e) {
       // Nhịp tự động im lặng; bấm tay thì báo.
-      if (manual && mounted && !_closed) setState(() => _error = e.message);
+      if (manual && mounted && !_closed && !_cancelling && _stage == _Stage.waiting && _checkout == c) {
+        setState(() => _error = e.message);
+      }
     } finally {
       _checking = false;
+    }
+  }
+
+  Future<void> _cancelPayment() async {
+    final c = _checkout;
+    if (c == null || _cancelling || _closed || _stage != _Stage.waiting) return;
+    setState(() {
+      _cancelling = true;
+      _error = null;
+    });
+    try {
+      final status = await _api.cancel(c.paymentId);
+      if (!mounted || _closed) return;
+      if (!_apply(status)) {
+        setState(() => _error = 'Chưa huỷ được: cổng vẫn báo đang chờ. Thử lại sau ít phút.');
+      }
+    } on ConsultationFailure catch (e) {
+      if (mounted && !_closed) setState(() => _error = e.message);
+    } finally {
+      if (mounted && !_closed) setState(() => _cancelling = false);
     }
   }
 
@@ -320,16 +349,19 @@ class _PaymentState extends State<ConsultationPaymentView> with WidgetsBindingOb
                   child: QrImageView(data: c.qrCode!, size: 200, padding: EdgeInsets.zero))),
         ],
         const SizedBox(height: 18),
-        SecondaryButton('Mở lại trang thanh toán', onTap: () => _open(c.checkoutUrl)),
+        SecondaryButton('Mở lại trang thanh toán', onTap: _cancelling ? null : () => _open(c.checkoutUrl)),
         const SizedBox(height: 10),
-        PrimaryButton('Tôi đã thanh toán — kiểm tra ngay', onTap: () => _check(manual: true)),
+        PrimaryButton('Tôi đã thanh toán — kiểm tra ngay', onTap: _cancelling ? null : () => _check(manual: true)),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(_error!, style: serif(13, color: T.red, height: 1.4)),
         ],
         const SizedBox(height: 10),
-        // ponytail: rời màn không huỷ thanh toán; trả xong muộn thì yêu cầu vẫn được tạo và hiện ở S31.
-        GhostButton('Huỷ', onTap: () => _leave()),
+        SecondaryButton(_cancelling ? 'Đang huỷ…' : 'Huỷ thanh toán', onTap: _cancelling ? null : _cancelPayment),
+        const SizedBox(height: 4),
+        GhostButton('Rời màn, thanh toán vẫn mở', onTap: () => _leave()),
+        Text('Trả xong ở trang cổng sau khi rời màn thì yêu cầu vẫn được gửi.',
+            style: serif(12, color: T.n700, height: 1.4)),
       ]);
 
   Widget _outcome(String title, String text, Widget action) =>

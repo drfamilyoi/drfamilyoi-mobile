@@ -13,7 +13,6 @@ import 'features/auth/auth_service.dart'
     show signUpCompleted, prefersUserMode, userModeReady, setLastMode, draftForUserMode, lastModeUser,
         lastModePharmacist;
 import 'features/consultation/consultation_attachments.dart' show clearConsultationAttachmentCache;
-import 'features/family/family_service.dart' show sentInviteEmails;
 import 'features/orders/cart.dart' show cart;
 import 'features/profile/profile_service.dart' show resetMyFullName;
 import 'features/rx/medication_tasks.dart' show MedicationTasks;
@@ -136,7 +135,6 @@ void clearUserLocalState() {
   cart.clear();
   ApplicationDraft.current.clear();
   clearConsultationAttachmentCache();
-  sentInviteEmails.clear();
   resetMyFullName();
   try {
     PaintingBinding.instance.imageCache.clear();

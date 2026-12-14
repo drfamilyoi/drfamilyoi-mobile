@@ -1,4 +1,5 @@
 import 'package:drfamilyoi_mobile_pharmacist/features/ai/medication_check.dart';
+import 'package:drfamilyoi_mobile_pharmacist/features/family/family_service.dart' show MedicationOwner;
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/meal_schedule.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_draft.dart';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart' show DuplicateMedication;
@@ -750,6 +751,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(routes, findsNWidgets(2));
     });
+  });
+
+  Future<List<Object?>> pumpForOwner(WidgetTester tester, MedicationOwner? owner) async {
+    final opened = <Object?>[];
+    final result = OcrResult(drugs: [_drug('Paracetamol 500mg', days: 5)], sourceInfo: '', rawText: '');
+    await tester.pumpWidget(MaterialApp(
+      onGenerateRoute: (settings) {
+        if (settings.name == 's19') {
+          opened.add(settings.arguments);
+          return MaterialPageRoute<Object?>(settings: settings, builder: (_) => const Scaffold());
+        }
+        return MaterialPageRoute<void>(
+          settings: RouteSettings(name: 's22', arguments: (result: result, owner: owner)),
+          builder: (_) => S22(loadMeds: () async => const [], loadMealTimes: () async => MealTimes.defaults),
+        );
+      },
+    ));
+    await tester.pumpAndSettle();
+    return opened;
+  }
+
+  testWidgets('đơn quét cho thành viên: ghi rõ của ai, S19 mở theo đúng người đó', (tester) async {
+    const MedicationOwner member = (id: 'm1', name: 'Bé An');
+    final opened = await pumpForOwner(tester, member);
+    expect(find.text('Đơn thuốc của Bé An'), findsOneWidget);
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
+    final args = opened.single as Map<String, dynamic>;
+    expect(args['patient_id'], 'm1');
+    expect(args['patient_name'], 'Bé An');
+  });
+
+  testWidgets('đơn của chính mình: không có dòng "Đơn thuốc của", S19 không hỏi người', (tester) async {
+    final opened = await pumpForOwner(tester, null);
+    expect(find.textContaining('Đơn thuốc của'), findsNothing);
+    await tester.ensureVisible(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paracetamol 500mg'));
+    await tester.pumpAndSettle();
+    final args = opened.single as Map<String, dynamic>;
+    expect(args.containsKey('patient_id'), isTrue);
+    expect(args['patient_id'], isNull);
   });
 }
 

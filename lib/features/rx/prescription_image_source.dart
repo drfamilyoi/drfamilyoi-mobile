@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../family/family_service.dart' show MedicationOwner;
 import '../../prototype/design.dart'
     show ClinicalChoiceRow, ClinicalChoiceSheet;
 
@@ -27,6 +28,35 @@ Future<ImageSource?> choosePrescriptionImageSource(
         title: 'Chọn ảnh có sẵn trong máy',
         onTap: () => Navigator.pop(sheet, ImageSource.gallery),
       ),
+    ],
+  ),
+);
+
+/// "Thêm đơn thuốc này cho ai?" — chủ nhóm / phó nhóm chọn tủ thuốc nhận đơn trước khi chụp.
+/// null = đã đóng bảng; `(owner: null)` = của chính mình.
+Future<({MedicationOwner? owner})?> choosePrescriptionOwner(
+  BuildContext context,
+  List<MedicationOwner> members,
+) => showModalBottomSheet<({MedicationOwner? owner})>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (sheet) => ClinicalChoiceSheet(
+    title: 'Thêm đơn thuốc này cho ai?',
+    description: 'Thuốc trong đơn sẽ vào tủ thuốc và lịch uống của người được chọn.',
+    children: [
+      ClinicalChoiceRow(
+        icon: PhosphorIconsRegular.user,
+        title: 'Tôi',
+        onTap: () => Navigator.pop(sheet, (owner: null)),
+      ),
+      for (final m in members)
+        ClinicalChoiceRow(
+          icon: PhosphorIconsRegular.users,
+          title: m.name,
+          onTap: () => Navigator.pop(sheet, (owner: m)),
+        ),
     ],
   ),
 );

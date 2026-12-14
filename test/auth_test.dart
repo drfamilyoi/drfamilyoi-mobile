@@ -105,8 +105,9 @@ void main() {
     });
 
     test('rejects malformed ones', () {
-      for (final e in ['', 'nope', 'a@b', 'a@@b.co', '@b.co']) {
-        expect(validateEmail(e), isNotNull, reason: e);
+      expect(validateEmail(''), 'Vui lòng nhập email.');
+      for (final e in ['nope', 'a@b', 'a@@b.co', '@b.co']) {
+        expect(validateEmail(e), 'Email không hợp lệ.', reason: e);
       }
     });
   });

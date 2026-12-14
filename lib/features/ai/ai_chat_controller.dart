@@ -5,6 +5,7 @@
 // phiên mới nhất lúc mở app, mỗi cặp hỏi–đáp thành công được ghi nối đuôi.
 import 'package:flutter/foundation.dart';
 
+import '../../core/request_id.dart';
 import 'ai_chat_api.dart';
 import 'ai_chat_store.dart';
 import 'ai_quota.dart';
@@ -178,7 +179,7 @@ class AiChatController extends ChangeNotifier {
     }
     var changed = _sessionCount != count;
     _sessionCount = count;
-    if (messages != null && _voting.isEmpty && !_turns.any((t) => t.error != null)) {
+    if (messages != null && _voting.isEmpty && !_turns.any((t) => t.error != null || (t.reply != null && t.id == null))) {
       final next = [for (final message in messages)
         if (message.id != null && original.any((t) => t.id == message.id))
           original.firstWhere((t) => t.id == message.id).withFeedback(message.feedback)
@@ -239,6 +240,8 @@ class AiChatController extends ChangeNotifier {
   /// Lỗi giao cho S50.
   Future<void> deleteSession(String id) async {
     await _store.delete(id);
+    _pendingHistory.removeWhere((item) => item.conv.id == id);
+    if (_pendingHistory.isEmpty) _historySaveFailed = false;
     if (_sessionCount > 0) _sessionCount--;
     if (id == _conv.id) {
       newSession();
@@ -249,6 +252,8 @@ class AiChatController extends ChangeNotifier {
 
   Future<void> deleteAll() async {
     await _store.deleteAll();
+    _pendingHistory.clear();
+    _historySaveFailed = false;
     _sessionCount = 0;
     newSession();
     notifyListeners();
@@ -256,6 +261,8 @@ class AiChatController extends ChangeNotifier {
 
   /// Đăng xuất gọi — hội thoại không được sống sang tài khoản khác.
   void clear() {
+    _pendingHistory.clear();
+    _historySaveFailed = false;
     _quota = null;
     _exhausted = null;
     _turns.clear();
@@ -356,31 +363,54 @@ class AiChatController extends ChangeNotifier {
     }
   }
 
-  /// Lần ghi đi theo hội thoại [conv] lúc gửi, không theo hội thoại đang mở:
-  /// mở phiên khác / newSession không làm nó lạc sang phiên khác.
+  final List<({ _Conv conv, String question, AiTurn turn, String key })> _pendingHistory = [];
+  bool _historySaveFailed = false;
+  bool get historySaveFailed => _historySaveFailed;
+
+  bool historyPending(AiReply reply) => _pendingHistory.any((item) => identical(item.turn.reply, reply));
+
+  Future<void> retryHistorySave() {
+    if (!_historySaveFailed) return _saving;
+    _historySaveFailed = false;
+    notifyListeners();
+    _flushHistory();
+    return _saving;
+  }
+
+  // Retain the original conversation and exchange id when an answer is already visible.
   void _enqueueSave(_Conv conv, String question, AiTurn turn) {
+    _pendingHistory.add((conv: conv, question: question, turn: turn, key: newRequestId()));
+    _flushHistory();
+  }
+
+  void _flushHistory() {
     final account = _account;
     _saving = _saving.then((_) async {
-      if (account != _account) return; // đã đăng xuất
-      try {
-        if (conv.id == null) {
-          final id = await _store.createSession(question);
+      while (account == _account && !_historySaveFailed && _pendingHistory.isNotEmpty) {
+        final item = _pendingHistory.first;
+        final conv = item.conv;
+        try {
+          if (conv.id == null) {
+            final id = await _store.createSession(item.question, requestId: conv.key);
+            if (account != _account) return;
+            conv.id = id;
+            _sessionCount++;
+            _created++;
+            notifyListeners();
+          }
+          if (account != _account || !_pendingHistory.contains(item)) continue;
+          final id = await _store.saveExchange(conv.id!, item.question, item.turn.reply!, exchangeId: item.key);
+          if (account != _account || !_pendingHistory.remove(item)) continue;
+          final i = _turns.indexWhere((turn) => identical(turn, item.turn));
+          if (i >= 0) _turns[i] = item.turn.withId(id);
+          notifyListeners();
+        } catch (e) {
           if (account != _account) return;
-          conv.id = id;
-          _sessionCount++;
-          _created++;
+          if (!_pendingHistory.contains(item)) continue;
+          _historySaveFailed = true;
+          debugPrint('AiChatController.save: $e');
           notifyListeners();
         }
-        if (account != _account) return;
-        final id = await _store.saveExchange(conv.id!, question, turn.reply!);
-        // Chỉ gắn id khi đúng lượt đó còn đang hiển thị (chưa sang phiên khác).
-        final i = _turns.indexWhere((t) => identical(t, turn));
-        if (i >= 0) {
-          _turns[i] = turn.withId(id);
-          notifyListeners();
-        }
-      } catch (e) {
-        debugPrint('AiChatController.save: $e');
       }
     });
   }
@@ -388,6 +418,7 @@ class AiChatController extends ChangeNotifier {
 
 /// Hội thoại đang mở; [id] null cho tới khi lần ghi đầu tạo phiên.
 class _Conv {
+  final key = newRequestId();
   String? id;
   String? title;
 }

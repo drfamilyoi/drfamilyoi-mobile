@@ -28,6 +28,7 @@ class _FakeStore extends AiChatStore {
   List<AiChatSession> sessionList = [];
   Map<String, List<AiTurn>> msgs = {};
   final created = <String>[];
+  final exchangeAttempts = <String?>[];
   final saved = <(String, String, String)>[]; // sessionId, question, reply
   final deleted = <String>[];
   bool deletedAll = false;
@@ -63,14 +64,15 @@ class _FakeStore extends AiChatStore {
   }
 
   @override
-  Future<String> createSession(String title) async {
+  Future<String> createSession(String title, {String? requestId}) async {
     await createGate?.future;
     created.add(title);
     return 's${++_n}';
   }
 
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
+    exchangeAttempts.add(exchangeId);
     if (saveError != null) throw saveError!;
     saved.add((id, q, r.reply));
     return ++_msgId;
@@ -241,17 +243,30 @@ void main() {
     expect(c.sessionCount, 1);
   });
 
-  test('lỗi ghi không đổi lượt, lần ghi sau vẫn chạy', () async {
-    final c = make();
+  test('lưu lại câu trả lời đã có theo đúng thứ tự trong cùng hội thoại', () async {
+    var calls = 0;
+    final c = make((turns) {
+      calls++;
+      return _ok(turns);
+    });
     store.saveError = Exception('rls');
     await c.send('a');
     await c.saving;
     expect(c.turns.length, 2);
     expect(c.turns.last.error, isNull);
+    expect(c.historySaveFailed, isTrue);
     store.saveError = null;
+    await c.retryHistorySave();
+    expect(calls, 1);
+    expect(store.exchangeAttempts.first, isNotNull);
+    expect(store.exchangeAttempts, [store.exchangeAttempts.first, store.exchangeAttempts.first]);
+    expect(c.historySaveFailed, isFalse);
+    expect(c.turns.length, 2);
+    expect(store.saved.map((e) => e.$2), ['a']);
     await c.send('b');
     await c.saving;
-    expect(store.saved.map((e) => e.$2), ['b']);
+    expect(store.saved.map((e) => e.$2), ['a', 'b']);
+    expect(store.saved.map((e) => e.$1).toSet(), {'s1'});
   });
 
   test('open đổi lượt + sessionId; lỗi trả false và giữ nguyên', () async {

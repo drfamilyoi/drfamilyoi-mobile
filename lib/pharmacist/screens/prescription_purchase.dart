@@ -34,10 +34,10 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     for (final line in widget.request.lines) line.classification,
   ];
   bool get _editable =>
-      !widget.request.reviewed ||
-      (widget.request.quoteDeliveryFeeVnd == null &&
-          widget.request.lines.any((line) => line.classification != 'ETC'));
-  static const _units = ['Vỉ', 'Hộp', 'Gói', 'Viên'];
+      !widget.request.cancelled &&
+      (!widget.request.reviewed ||
+          (widget.request.quoteDeliveryFeeVnd == null &&
+              widget.request.lines.any((line) => line.classification != 'ETC')));
   final _form = GlobalKey<FormState>();
   bool get _hasCounterLines => _decisions.contains('ETC');
   bool get _hasOnlineLines => _decisions.contains('OTC');
@@ -50,8 +50,10 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     for (final line in widget.request.lines)
       TextEditingController(text: line.unitPriceVnd?.toString()),
   ];
-  late final _packaging = [
-    for (final line in widget.request.lines) line.packaging,
+  // 186: quy cách cũ ngoài [saleUnits] (Vỉ, Hộp) phải chọn lại.
+  late final _packaging = <String?>[
+    for (final line in widget.request.lines)
+      saleUnits.contains(line.packaging) ? line.packaging : null,
   ];
   // 184: dược sĩ đối chiếu liều với ảnh toa và xác nhận từng dòng bán; sai thì sửa cho khớp toa.
   late final _rx = [
@@ -114,6 +116,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     int fee,
   ) async {
     final summary = [
+      'Kiểm tra lại từng thuốc, liều và đơn vị so với ảnh đơn thuốc trước khi gửi cho người dùng.',
       for (final (index, line) in lines.indexed)
         '${widget.request.lines[index].productName ?? widget.request.lines[index].name}\n'
             '${switch (line.classification) {
@@ -132,8 +135,12 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
     final confirmed = await showClinicalConfirmation(
       context,
       ClinicalConfirmation(
-        title: 'Xem lại kết quả toa',
+        title: 'Kiểm tra lại với đơn thuốc',
         message: summary.join('\n\n'),
+        media: switch (widget.request.imagePath) {
+          final path? => StoredPrescriptionPhoto(api: widget.api, path: path, fullScreen: true),
+          null => null,
+        },
         confirmLabel: widget.request.reviewed
             ? 'Gửi kết quả'
             : 'Gửi kết quả và kết thúc tư vấn',
@@ -325,7 +332,7 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
                         (request.quoteDeliveryFeeVnd != null &&
                             _hasOnlineLines))
                       _responseSection(request),
-                    if (!request.reviewed)
+                    if (!request.reviewed && !request.cancelled)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton(
@@ -433,6 +440,10 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
             'Gửi lúc ${DateFormat('HH:mm, dd/MM/yyyy').format(request.createdAt)}',
             style: serif(14, color: T.n700),
           ),
+          if (request.forMemberName case final member?) ...[
+            const SizedBox(height: 4),
+            Text('Người dùng thuốc: $member (mua hộ)', style: serif(14, weight: FontWeight.w600)),
+          ],
           if (count > 0) ...[
             const SizedBox(height: 6),
             Text(
@@ -545,17 +556,13 @@ class _ReviewPrescriptionState extends State<PrescriptionReviewDetail> {
   }
 
   Widget _quoteFields(int index, {required bool online}) {
-    final initial = widget.request.lines[index].packaging;
     final packaging = DropdownButtonFormField<String>(
       key: ValueKey('rx-quote-packaging-$index'),
       isExpanded: true,
       initialValue: _packaging[index],
       decoration: const InputDecoration(labelText: 'Đơn vị'),
       items: [
-        for (final unit in [
-          ..._units,
-          if (initial != null && !_units.contains(initial)) initial,
-        ])
+        for (final unit in saleUnits)
           DropdownMenuItem(
             value: unit,
             child: Text(unit, overflow: TextOverflow.ellipsis),

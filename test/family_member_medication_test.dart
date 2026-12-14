@@ -220,6 +220,20 @@ void main() {
       await _submit(tester, 'Lưu thuốc');
       expect(asked, [_member.id]);
     });
+
+    testWidgets('mở từ đơn quét cho chính mình: không hỏi "Thuốc của", kiểm cho chính mình', (tester) async {
+      final asked = <String?>['chưa gọi'];
+      await _pumpS19(tester,
+          args: {'ocr_review': true, 'name': 'Siro ho', 'patient_id': null},
+          owners: const [_member], check: (_, patient) async {
+        asked[0] = patient;
+        return null;
+      });
+      expect(find.byKey(const Key('s19-owner')), findsNothing);
+      expect(find.byKey(const ValueKey('s19-member-owner')), findsNothing);
+      await _submit(tester, 'Lưu thuốc');
+      expect(asked.single, isNull);
+    });
   });
 
   group('S13', () {

@@ -281,12 +281,14 @@ class _S39State extends State<S39> {
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
-        title: const Text('Dừng gia hạn gói?'),
+        title: const Text('Ghi nhận không mua thêm kỳ?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(stopRenewalSummary(impact.packages, endsAt), style: serif(14, height: 1.45)),
+            const SizedBox(height: 8),
+            const Text('Các kỳ mua trước tiếp tục có hiệu lực. Gói chỉ gia hạn khi bạn chủ động mua thêm.'),
             const SizedBox(height: 12),
             TextField(
               onChanged: (value) => reason = value,
@@ -299,7 +301,7 @@ class _S39State extends State<S39> {
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Quay lại')),
           FilledButton(
             onPressed: () => Navigator.pop(c, reason.trim()),
-            child: const Text('Xác nhận dừng gia hạn'),
+            child: const Text('Xác nhận'),
           ),
         ],
       ),
@@ -311,7 +313,7 @@ class _S39State extends State<S39> {
     }
     try {
       await _api.cancel(answer.isEmpty ? null : answer);
-      if (mounted) toast('Đã dừng gia hạn. Gói vẫn dùng được đến hết kỳ đã thanh toán.');
+      if (mounted) toast('Đã ghi nhận. Quyền lợi dùng đến ${ddmmyyyy(endsAt)}.');
       return true;
     } on SubscriptionException catch (e) {
       if (mounted) toast(e.message, error: true);
@@ -429,7 +431,7 @@ class _S39State extends State<S39> {
           if (activeArtwork != null) _PlanBanner(activeArtwork),
           Tag(active == null
               ? 'Đang dùng gói miễn phí'
-              : renewalStopped ? 'Đã dừng gia hạn' : 'Đang hoạt động'),
+              : renewalStopped ? 'Đã ghi nhận hết hạn cuối kỳ' : 'Đang hoạt động'),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             // The plan name heads the current-plan card, in the plan's own colour (as its artwork): DFOI-493.
@@ -445,8 +447,7 @@ class _S39State extends State<S39> {
               ?freePlanUpsell(packages)
             else ...[
               'Kích hoạt ${ddmmyyyy(active.startsAt)}',
-              'Hết hạn ${ddmmyyyy(until!)}',
-              if (!renewalStopped) 'Không tự động gia hạn',
+              'Quyền lợi đến ${ddmmyyyy(until!)}',
               if (until != active.endsAt) 'Đã gia hạn trước. Kỳ hiện tại tới ${ddmmyyyy(active.endsAt)}.',
             ],
           ])
@@ -456,7 +457,7 @@ class _S39State extends State<S39> {
       if (active != null && !renewalStopped) ...[
         const SizedBox(height: 12),
         SecondaryButton(
-          _cancelling ? 'Đang kiểm tra…' : 'Dừng gia hạn',
+          _cancelling ? 'Đang kiểm tra…' : 'Ghi nhận không mua thêm kỳ',
           onTap: _cancelling ? null : _cancel,
         ),
       ],

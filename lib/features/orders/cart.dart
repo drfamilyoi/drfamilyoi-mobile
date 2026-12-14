@@ -2,10 +2,15 @@
 // ponytail: tắt app là mất giỏ; lưu SharedPreferences khi có người cần.
 import 'package:flutter/foundation.dart';
 
+import '../../core/request_id.dart';
+
 class CartLine {
   final String drugId, name;
   final int quantity;
   final String? imageUrl, packaging, dosageForm, prescriptionId;
+
+  /// 187: người dùng thuốc của toa (dòng từ toa mua hộ); null = người đặt.
+  final String? forMemberId, forMemberName;
   final int? prescriptionLine, unitPriceVnd, quoteDeliveryFeeVnd;
   const CartLine(
     this.drugId,
@@ -18,6 +23,8 @@ class CartLine {
     this.prescriptionLine,
     this.unitPriceVnd,
     this.quoteDeliveryFeeVnd,
+    this.forMemberId,
+    this.forMemberName,
   });
 
   CartLine withQuantity(
@@ -38,11 +45,17 @@ class CartLine {
     prescriptionLine: prescriptionLine,
     unitPriceVnd: unitPriceVnd ?? this.unitPriceVnd,
     quoteDeliveryFeeVnd: quoteDeliveryFeeVnd ?? this.quoteDeliveryFeeVnd,
+    forMemberId: forMemberId,
+    forMemberName: forMemberName,
   );
 }
 
 class Cart extends ValueNotifier<List<CartLine>> {
   Cart() : super(const []);
+
+  final _submissions = <String, String>{};
+
+  String submissionId(String requestBody) => _submissions.putIfAbsent(requestBody, newRequestId);
 
   /// order_create nhận 1–30 dòng.
   static const maxLines = 30;
@@ -68,6 +81,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
     int? prescriptionLine,
     int? unitPriceVnd,
     int? quoteDeliveryFeeVnd,
+    String? forMemberId,
+    String? forMemberName,
   }) {
     if (!acceptsSource(prescriptionId)) return false;
     final i = value.indexWhere((l) => l.drugId == drugId);
@@ -98,6 +113,8 @@ class Cart extends ValueNotifier<List<CartLine>> {
         prescriptionLine: prescriptionLine,
         unitPriceVnd: unitPriceVnd,
         quoteDeliveryFeeVnd: quoteDeliveryFeeVnd,
+        forMemberId: forMemberId,
+        forMemberName: forMemberName,
       ),
     ];
     return true;
@@ -136,7 +153,10 @@ class Cart extends ValueNotifier<List<CartLine>> {
     for (final l in value)
       if (l.drugId != drugId) l,
   ];
-  void clear() => value = const [];
+  void clear() {
+    _submissions.clear();
+    value = const [];
+  }
 }
 
 final cart = Cart();

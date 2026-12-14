@@ -57,6 +57,7 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
   final List<InboxItem> _items = [];
   bool _loading = true, _more = true, _failed = false;
   int _generation = 0;
+  final _markingRead = <String>{};
 
   @override
   void initState() {
@@ -116,12 +117,28 @@ class _NotificationInboxBodyState extends State<NotificationInboxBody>
   }
 
   void _tap(int i) {
-    final it = _items[i];
-    if (!it.read) {
-      setState(() => _items[i] = it.markedRead());
-      widget.markOne(it.id).catchError((_) {});
+    final item = _items[i];
+    if (!item.read && _markingRead.add(item.id)) _markRead(item.id);
+    widget.open(item);
+  }
+
+  Future<void> _markRead(String id) async {
+    try {
+      await widget.markOne(id);
+      if (!mounted) return;
+      final index = _items.indexWhere((item) => item.id == id);
+      if (index != -1) setState(() => _items[index] = _items[index].markedRead());
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: const Text('Chưa đồng bộ trạng thái đã đọc.'),
+        action: SnackBarAction(label: 'Thử lại', onPressed: () {
+          if (mounted && _markingRead.add(id)) _markRead(id);
+        }),
+      ));
+    } finally {
+      _markingRead.remove(id);
     }
-    widget.open(it);
   }
 
   Future<void> _markAll() async {
@@ -432,7 +449,10 @@ class _InboxRow extends StatelessWidget {
           'PRESCRIPTION_PURCHASE_NEW' || 'PRESCRIPTION_PURCHASE_REVIEWED' => PhosphorIconsDuotone.fileText,
           'BOOKING_REQUESTED' ||
           'BOOKING_DUE' ||
-          'BOOKING_CANCELLED' => PhosphorIconsDuotone.calendarBlank,
+          'BOOKING_CANCELLED' ||
+          'BOOKING_CHANGE_PROPOSED' ||
+          'BOOKING_CHANGE_ACCEPTED' ||
+          'BOOKING_CHANGE_DECLINED' => PhosphorIconsDuotone.calendarBlank,
           'CONSULT_ENDED' ||
           'CONSULT_MESSAGE' ||
           'CONSULTATION_CANCELLED' => PhosphorIconsDuotone.chatCircleText,

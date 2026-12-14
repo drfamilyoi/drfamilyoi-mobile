@@ -110,6 +110,9 @@ const feeChangePushes = {'FEE_CHANGE_APPROVED', 'FEE_CHANGE_REJECTED'};
 ({bool pharmacist, String route, String? bookingId})? paymentPushDestination(String? payload) {
   final parts = (payload ?? '').split(':');
   if (!paymentPushes.contains(parts.first) || parts.length < 2 || parts[1].isEmpty) return null;
+  if (parts.length > 3 && parts[3].isNotEmpty) {
+    return (pharmacist: false, route: 's66', bookingId: parts[3]);
+  }
   final pharmacist = parts.length > 2 && parts[2] == 'PHARMACIST';
   return (pharmacist: pharmacist, route: pharmacist ? 'p52' : 's58', bookingId: parts[1]);
 }
@@ -161,6 +164,8 @@ const consultationCancelledPush = 'CONSULTATION_CANCELLED';
 
 /// Lịch hẹn bị huỷ (073). Gửi cả hai bên: dược sĩ mở p47, bệnh nhân S51.
 const bookingCancelledPush = 'BOOKING_CANCELLED';
+/// 188: đề nghị đổi giờ / đồng ý / không nhận — gửi người phải làm hoặc người đề nghị, mang `role` như BOOKING_CANCELLED.
+const bookingChangePushes = {'BOOKING_CHANGE_PROPOSED', 'BOOKING_CHANGE_ACCEPTED', 'BOOKING_CHANGE_DECLINED'};
 
 /// Kênh của BE `BookingService.CHANNEL`.
 const _bookingsChannel = AndroidNotificationChannel(
@@ -177,7 +182,7 @@ const _ordersChannel = AndroidNotificationChannel(
   description: 'Đơn mua thuốc và toa cần tư vấn',
   importance: Importance.high,
 );
-const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE'};
+const orderPatientPushes = {'ORDER_ACCEPTED', 'ORDER_PRICED', 'ORDER_CANNOT_FULFIL', 'ORDER_UNASSIGNED', 'ORDER_SUBSTITUTE', 'ORDER_DELIVERY_UPDATED'};
 const orderPharmacistPushes = {'ORDER_NEW', 'ORDER_PAID', 'ORDER_DELIVERED', 'ORDER_SUBSTITUTE_ANSWERED'};
 const orderCancelledPush = 'ORDER_CANCELLED';
 bool isOrderPush(Object? type) =>
@@ -296,7 +301,12 @@ NotificationDetails foregroundNotificationDetails(NotificationDetails details) =
   iOS: details.iOS ?? const DarwinNotificationDetails(presentAlert: true, presentSound: true, presentBadge: true),
 );
 
-bool isBookingPush(Object? type) => type == bookingRequestedPush || type == bookingDuePush || type == bookingCancelledPush || bookingPatientPushes.contains(type);
+bool isBookingPush(Object? type) =>
+    type == bookingRequestedPush ||
+    type == bookingDuePush ||
+    type == bookingCancelledPush ||
+    bookingChangePushes.contains(type) ||
+    bookingPatientPushes.contains(type);
 
 /// Đích khi bấm thông báo lịch hẹn: dược sĩ mở p47 của đúng lịch (thiếu id thì p46), bệnh nhân
 /// mở S51. `BOOKING_CANCELLED` tới cả hai bên và mang `role` (PATIENT | PHARMACIST) của người
@@ -310,12 +320,12 @@ bool isBookingPush(Object? type) => type == bookingRequestedPush || type == book
     final pharmacist = role == 'PHARMACIST';
     return (pharmacist: pharmacist, route: pharmacist ? (id == null ? 'p46' : 'p47') : 's51', bookingId: id);
   }
-  final cancelledForPharmacist =
-      parts.first == bookingCancelledPush && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
-  if (parts.first == bookingRequestedPush || cancelledForPharmacist) {
+  final roleRouted = parts.first == bookingCancelledPush || bookingChangePushes.contains(parts.first);
+  final forPharmacist = roleRouted && (role == 'PHARMACIST' || (role != 'PATIENT' && pharmacistMode));
+  if (parts.first == bookingRequestedPush || forPharmacist) {
     return (pharmacist: true, route: id == null ? 'p46' : 'p47', bookingId: id);
   }
-  if (parts.first == bookingCancelledPush || bookingPatientPushes.contains(parts.first)) {
+  if (roleRouted || bookingPatientPushes.contains(parts.first)) {
     return (pharmacist: false, route: 's51', bookingId: null);
   }
   return null;
@@ -327,7 +337,9 @@ String serverPushPayload(Map<String, dynamic> data) {
   final type = '${data['type'] ?? ''}';
   if (type == consultEndedPush) return '$type:${data['sessionId']}:${data['role']}';
   if (type == bookingDuePush) return '$type:${data['bookingId'] ?? ''}:${data['role'] ?? ''}:${data['recipientId'] ?? ''}';
-  if (type == bookingCancelledPush && data['role'] != null) return '$type:${data['bookingId'] ?? ''}:${data['role']}';
+  if ((type == bookingCancelledPush || bookingChangePushes.contains(type)) && data['role'] != null) {
+    return '$type:${data['bookingId'] ?? ''}:${data['role']}';
+  }
   if (isBookingPush(type)) return '$type:${data['bookingId'] ?? ''}';
   // PLAN_CALL_REQUEST carries `requestId` (p15 checks it is still open); PLAN_CALL_ACCEPTED carries `sessionId`.
   if (type == planCallRequestPush) return '$type:${data['requestId'] ?? ''}';
@@ -336,7 +348,10 @@ String serverPushPayload(Map<String, dynamic> data) {
   if (type == consultationCancelledPush) return '$type:${data['sessionId'] ?? ''}:${data['role'] ?? ''}';
   if (type == incomingCallPush) return IncomingCall.fromData(data)?.toPayload(type) ?? type;
   if (payoutPushes.contains(type)) return '$type:${data['payoutId'] ?? ''}';
-  if (paymentPushes.contains(type)) return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}';
+  if (paymentPushes.contains(type)) {
+    final orderId = data['orderId'];
+    return '$type:${data['paymentId'] ?? ''}:${data['role'] ?? ''}${orderId is String && orderId.isNotEmpty ? ':$orderId' : ''}';
+  }
   if (type == prescriptionPurchaseNewPush || type == prescriptionPurchaseReviewedPush) {
     return '$type:${data['prescriptionId'] ?? ''}:${data['recipientId'] ?? ''}';
   }
@@ -696,7 +711,10 @@ Future<void> initNotificationChannel() async {
       final booking = isBookingPush(type);
       final order = isOrderPush(type);
       // p59 / S66 đang mở tải lại. null trước: push thứ hai cho cùng đơn vẫn báo (ValueNotifier bỏ qua giá trị trùng).
-      if (order) orderPushes..value = null..value = '${message.data['orderId']}';
+      final orderId = message.data['orderId'];
+      if ((order || paymentPushes.contains(type)) && orderId is String) {
+        orderPushes..value = null..value = orderId;
+      }
       // A typed push with no channel of its own (broadcast, CONSULTATION_CANCELLED, a type this build does not
       // know) must not ring on the medication alarm channel. Only an untyped push or the reminder itself does.
       final reminder = type == null || '$type'.isEmpty || type == medicationReminderPush;

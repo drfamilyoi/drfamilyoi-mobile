@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/network/page_connection.dart';
 import 'package:intl/intl.dart';
 import '../../features/consultation/booking_api.dart';
+import '../../features/consultation/booking_outcome.dart';
 import '../../features/consultation/call_quota.dart';
 import '../../features/consultation/consultation_account_scope.dart';
 import '../../features/consultation/consultation_api.dart';
@@ -19,6 +20,7 @@ import '../../features/consultation/consultation_routing.dart';
 import '../../features/consultation/consultation_runtime.dart';
 import '../../features/subscription/subscription_api.dart' show vnd;
 import '../../prototype/design.dart';
+import 'booking_change.dart';
 import 'consultation_payment_view.dart';
 import 'consultation_views.dart' show consultationChatRoute;
 
@@ -782,7 +784,7 @@ class _S51State extends State<S51Bookings>
   BookingList? _list;
   List<ConsultSession>? _completed;
   ConsultationFailure? _failure;
-  String? _historyError, _actionError, _joining;
+  String? _historyError, _actionError, _joining, _changing;
   bool _loading = false, _visible = true, _foreground = true;
   Timer? _boundary;
   ModalRoute<dynamic>? _route;
@@ -816,6 +818,7 @@ class _S51State extends State<S51Bookings>
       _historyError = null;
       _actionError = null;
       _joining = null;
+      _changing = null;
     });
     if (_visible && _foreground) _load();
   }
@@ -928,8 +931,10 @@ class _S51State extends State<S51Bookings>
       for (final b in _list!.items)
         if (b.status == BookingStatus.confirmed ||
             b.status == BookingStatus.requested) ...[
-          b.startsAt.subtract(const Duration(minutes: 5)),
+          b.startsAt.subtract(const Duration(minutes: 5)), // join opens, reschedule closes (D1)
+          b.startsAt, // cancel closes (D1)
           b.endsAt,
+          if (b.proposal != null) b.proposal!.expiresAt,
         ],
     ].where((t) => t.isAfter(now)).toList()..sort();
     // A stale permission or failed boundary read must recover without a pull.
@@ -1038,6 +1043,85 @@ class _S51State extends State<S51Bookings>
     } finally {
       if (ownsTicket(ticket)) setState(() => _joining = null);
     }
+  }
+
+  /// One cancel/reschedule call for [b], then a reload: the server is the only authority on the new state.
+  Future<void> _act(Booking b, Future<Object?> Function() call, String done) async {
+    syncAccount();
+    if (_joining != null || _changing != null) return;
+    final ticket = accountTicket;
+    setState(() {
+      _changing = b.id;
+      _actionError = null;
+    });
+    try {
+      await call();
+      if (ownsTicket(ticket)) toast(done);
+    } on ConsultationFailure catch (e) {
+      if (ownsTicket(ticket)) setState(() => _actionError = bookingError(e));
+    } finally {
+      if (ownsTicket(ticket)) {
+        setState(() => _changing = null);
+        await _load();
+      }
+    }
+  }
+
+  Future<void> _cancel(Booking b) async {
+    final ticket = accountTicket;
+    final requested = b.status == BookingStatus.requested;
+    final reason = await askBookingCancel(context,
+        title: requested ? 'Rút yêu cầu đặt lịch?' : 'Huỷ lịch hẹn?',
+        consequence: bookingCancelConsequence(b),
+        reasonRequired: false);
+    if (reason == null || !ownsTicket(ticket)) return;
+    await _act(b, () => _repo.cancel(b.id, reason: reason), requested ? 'Đã rút yêu cầu' : 'Đã huỷ lịch hẹn');
+  }
+
+  Future<void> _reschedule(Booking b) async {
+    final ticket = accountTicket;
+    final slot = await pickBookingSlot(context, _repo, b);
+    if (slot == null || !ownsTicket(ticket)) return;
+    await _act(b, () => _repo.reschedule(b.id, slot.startsAt),
+        b.status == BookingStatus.requested ? 'Đã đổi giờ, chờ dược sĩ xác nhận' : 'Đã gửi đề nghị đổi giờ');
+  }
+
+  Widget? _changeActions(Booking b) {
+    final busy = _changing != null || _joining != null;
+    final mine = _changing == b.id;
+    final p = b.proposal;
+    if (p != null) {
+      final when = bookingTime(p.startsAt), until = bookingTime(p.expiresAt);
+      final fromMe = p.proposedBy == 'PATIENT';
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+            fromMe
+                ? 'Bạn đề nghị chuyển sang $when. Chờ dược sĩ trả lời trước $until; giờ cũ vẫn giữ tới lúc đó.'
+                : 'Dược sĩ đề nghị chuyển sang $when. Trả lời trước $until; không trả lời thì giữ giờ cũ.',
+            style: serif(13, color: T.n700, height: 1.4)),
+        const SizedBox(height: 10),
+        if (fromMe)
+          SecondaryButton(mine ? 'Đang rút…' : 'Rút đề nghị',
+              onTap: busy ? null : () => _act(b, () => _repo.withdrawChange(b.id, proposalId: p.id), 'Đã rút đề nghị đổi giờ'))
+        else ...[
+          PrimaryButton(mine ? 'Đang gửi…' : 'Đồng ý giờ mới',
+              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, proposalId: p.id, accept: true), 'Đã đổi giờ hẹn')),
+          const SizedBox(height: 8),
+          SecondaryButton('Giữ giờ cũ',
+              onTap: busy ? null : () => _act(b, () => _repo.answerChange(b.id, proposalId: p.id, accept: false), 'Đã giữ giờ hẹn cũ')),
+        ],
+      ]);
+    }
+    if (!b.canCancel && !b.canReschedule) return null;
+    return Row(children: [
+      if (b.canReschedule)
+        Expanded(child: SecondaryButton('Đổi giờ', onTap: busy ? null : () => _reschedule(b))),
+      if (b.canReschedule && b.canCancel) const SizedBox(width: 10),
+      if (b.canCancel)
+        Expanded(
+            child: SecondaryButton(b.status == BookingStatus.requested ? 'Rút yêu cầu' : 'Huỷ lịch',
+                border: T.red, text: T.red, onTap: busy ? null : () => _cancel(b))),
+    ]);
   }
 
   @override
@@ -1298,28 +1382,37 @@ class _S51State extends State<S51Bookings>
     final end = _dateLabel(b.startsAt) == _dateLabel(b.endsAt)
         ? bookingHour(b.endsAt)
         : bookingTime(b.endsAt);
+    final Widget? join = b.status != BookingStatus.confirmed
+        ? null
+        : allowed
+        ? PrimaryButton(
+            _joining == b.id ? 'Đang vào phiên…' : 'Vào phiên',
+            onTap: _joining == null && _changing == null ? () => _join(b) : null,
+            color: _joining == null ? T.green : T.n400,
+          )
+        : Text(
+            before
+                ? 'Có thể vào phiên từ ${bookingHour(b.startsAt.subtract(const Duration(minutes: 5)))}.'
+                : 'Phòng tư vấn chưa khả dụng.',
+            style: serif(13, color: T.n700, height: 1.4),
+          );
+    final changes = _changeActions(b);
     return _card(
       key: ValueKey('booking-${b.id}'),
       name: b.pharmacistName,
       avatarUrl: b.pharmacistAvatarUrl,
       time: '$start – $end',
       topic: b.topic,
-      label: bookingStatusLabel(b.status),
-      confirmed: b.status == BookingStatus.confirmed,
-      action: b.status != BookingStatus.confirmed
+      label: bookingLabel(b),
+      confirmed: b.status == BookingStatus.confirmed && b.proposal == null,
+      note: b.status == BookingStatus.requested ? 'Dược sĩ trả lời trước ${bookingTime(b.expiresAt)}.' : null,
+      action: join == null && changes == null
           ? null
-          : allowed
-          ? PrimaryButton(
-              _joining == b.id ? 'Đang vào phiên…' : 'Vào phiên',
-              onTap: _joining == null ? () => _join(b) : null,
-              color: _joining == null ? T.green : T.n400,
-            )
-          : Text(
-              before
-                  ? 'Có thể vào phiên từ ${bookingHour(b.startsAt.subtract(const Duration(minutes: 5)))}.'
-                  : 'Phòng tư vấn chưa khả dụng.',
-              style: serif(13, color: T.n700, height: 1.4),
-            ),
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ?join,
+              if (join != null && changes != null) const SizedBox(height: 10),
+              ?changes,
+            ]),
     );
   }
 
@@ -1330,6 +1423,12 @@ class _S51State extends State<S51Bookings>
         : session.endedAt != null
         ? 'Kết thúc lúc'
         : 'Bắt đầu lúc';
+    final notes = [
+      if (session != null && booking != null) 'Lịch đã hẹn: ${bookingTime(booking.startsAt)}',
+      if (booking != null) ?bookingCancelledByText(booking),
+      if (booking != null) ?bookingMoneyOutcome(booking),
+    ];
+    final rebook = session == null && booking != null && booking.cancelledBy == 'PHARMACIST';
     return _card(
       key: ValueKey('history-${entry.id}'),
       name: session?.pharmacistName ?? booking!.pharmacistName,
@@ -1340,22 +1439,26 @@ class _S51State extends State<S51Bookings>
       topic: session?.topic ?? booking!.topic,
       label: session != null
           ? 'Đã kết thúc'
-          : booking!.status == BookingStatus.confirmed
+          : booking!.status == BookingStatus.confirmed && !booking.closed && !booking.missed
           ? 'Đã qua giờ hẹn'
-          : bookingStatusLabel(booking.status),
+          : bookingLabel(booking),
       bad:
           booking?.status == BookingStatus.rejected ||
-          booking?.status == BookingStatus.cancelled,
+          booking?.status == BookingStatus.cancelled ||
+          (session == null && booking?.missed == true),
       reason: booking?.rejectReason,
-      note: session != null && booking != null
-          ? 'Lịch đã hẹn: ${bookingTime(booking.startsAt)}'
-          : null,
-      action: entry.sessionId == null
-          ? null
-          : SecondaryButton(
+      note: notes.isEmpty ? null : notes.join('\n'),
+      action: entry.sessionId != null
+          ? SecondaryButton(
               _joining == entry.id ? 'Đang mở…' : 'Xem phiên tư vấn',
               onTap: _joining == null ? () => _openHistory(entry) : null,
-            ),
+            )
+          : rebook
+          ? SecondaryButton('Đặt lịch khác',
+              onTap: () => Navigator.of(context).pushNamed('s55',
+                  arguments: BookingPharmacist(booking.pharmacistId, booking.pharmacistName,
+                      avatarUrl: booking.pharmacistAvatarUrl)))
+          : null,
     );
   }
 }

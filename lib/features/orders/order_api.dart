@@ -10,12 +10,13 @@ import '../consultation/consultation_repository.dart' show ConsultationIdentity;
 import '../consultation/consultation_runtime.dart' show consultationRepository;
 import 'prescription_rx.dart';
 
-enum OrderStatus { pending, accepted, awaitingPayment, shipping, delivered, cannotFulfil, cancelled }
+enum OrderStatus { pending, accepted, awaitingPayment, shipping, deliveryFailed, delivered, cannotFulfil, cancelled }
 
 OrderStatus _status(Object? v) => switch (v) {
   'ACCEPTED' => OrderStatus.accepted,
   'AWAITING_PAYMENT' => OrderStatus.awaitingPayment,
   'SHIPPING' => OrderStatus.shipping,
+  'DELIVERY_FAILED' => OrderStatus.deliveryFailed,
   'DELIVERED' => OrderStatus.delivered,
   'CANNOT_FULFIL' => OrderStatus.cannotFulfil,
   'CANCELLED' => OrderStatus.cancelled,
@@ -84,6 +85,8 @@ class Order {
   final OrderStatus status;
   final String? forMemberName, pharmacistId, pharmacistName, pharmacyName, sessionId, deliveryAddress, cancelReason;
   final bool pickup;
+  final String? deliveryIssueReason, deliveryResolution, deliveryResolutionNote, deliveryRefundStatus;
+  final bool deliveryRefundSimulated;
   final int deliveryFeeVnd;
   final int? subtotalVnd, totalVnd;
   final DateTime createdAt;
@@ -97,6 +100,9 @@ class Order {
 
   /// 183: trong số đó, bao nhiêu thuốc đã có giờ uống. Null khi DB chưa có 183.
   final int? scheduledPlans;
+
+  /// 187: người đặt không còn quyền quản lý thuốc của người được mua hộ lúc nhận hàng — không thuốc nào vào lịch.
+  final bool skippedMember;
   const Order({
     required this.id,
     required this.code,
@@ -108,6 +114,11 @@ class Order {
     this.sessionId,
     this.deliveryAddress,
     this.cancelReason,
+    this.deliveryIssueReason,
+    this.deliveryResolution,
+    this.deliveryResolutionNote,
+    this.deliveryRefundStatus,
+    this.deliveryRefundSimulated = false,
     this.pickup = false,
     this.deliveryFeeVnd = 0,
     this.subtotalVnd,
@@ -124,6 +135,7 @@ class Order {
     this.history = const [],
     this.addedPlans,
     this.scheduledPlans,
+    this.skippedMember = false,
   });
 
   factory Order.fromJson(Map<String, dynamic> j) => Order(
@@ -137,6 +149,11 @@ class Order {
     sessionId: j['sessionId'] as String?,
     deliveryAddress: j['deliveryAddress'] as String?,
     cancelReason: j['cancelReason'] as String?,
+    deliveryIssueReason: j['deliveryIssueReason'] as String?,
+    deliveryResolution: j['deliveryResolution'] as String?,
+    deliveryResolutionNote: j['deliveryResolutionNote'] as String?,
+    deliveryRefundStatus: j['deliveryRefundStatus'] as String?,
+    deliveryRefundSimulated: j['deliveryRefundSimulated'] == true,
     pickup: j['deliveryMethod'] == 'PICKUP',
     deliveryFeeVnd: (j['deliveryFeeVnd'] as num?)?.toInt() ?? 0,
     subtotalVnd: (j['subtotalVnd'] as num?)?.toInt(),
@@ -148,6 +165,7 @@ class Order {
     items: [for (final i in (j['items'] as List? ?? const [])) OrderItem.fromJson(Map<String, dynamic>.from(i as Map))],
     addedPlans: (j['addedPlans'] as num?)?.toInt(),
     scheduledPlans: (j['scheduledPlans'] as num?)?.toInt(),
+    skippedMember: j['skippedMember'] == true,
     forMemberId: j['forMemberId'] as String?,
     userName: j['userName'] as String?,
     note: j['note'] as String?,
@@ -162,10 +180,13 @@ class Order {
     OrderStatus.pending => 'Chờ xác nhận',
     OrderStatus.accepted => 'Đang soạn',
     OrderStatus.awaitingPayment => 'Chờ thanh toán',
-    OrderStatus.shipping => pickup ? 'Sẵn sàng lấy' : 'Đang giao',
+    OrderStatus.shipping => deliveryResolution == 'RETRY'
+        ? (pickup ? 'Đã hẹn nhận lại' : 'Đang giao lại')
+        : (pickup ? 'Sẵn sàng lấy' : 'Đang giao'),
+    OrderStatus.deliveryFailed => 'Sự cố giao nhận đang được xử lý',
     OrderStatus.delivered => 'Đã giao',
     OrderStatus.cannotFulfil => pharmacistId == null ? 'Chưa có nhà thuốc nhận đơn này' : 'Nhà thuốc không xử lý được',
-    OrderStatus.cancelled => 'Đã huỷ',
+    OrderStatus.cancelled => deliveryResolution == 'REFUND' ? 'Đã đóng đơn' : 'Đã huỷ',
   };
 
   bool get hasPendingSubstitute => items.any((i) => i.substitute != null);
@@ -178,7 +199,8 @@ Set<OrderAction> orderActions(Order o) => switch (o.status) {
   OrderStatus.pending || OrderStatus.accepted => {OrderAction.cancel},
   OrderStatus.awaitingPayment => {OrderAction.pay, OrderAction.cancel},
   OrderStatus.cannotFulfil => {if (o.prescriptionId == null) OrderAction.transfer, OrderAction.cancel},
-  OrderStatus.shipping => {OrderAction.received, if (o.sessionId != null) OrderAction.complain},
+  // A reported delivery issue keeps "received" and complaints open: the parcel can still arrive.
+  OrderStatus.shipping || OrderStatus.deliveryFailed => {OrderAction.received, if (o.sessionId != null) OrderAction.complain},
   OrderStatus.delivered => {if (o.sessionId != null) OrderAction.complain},
   OrderStatus.cancelled => {},
 };
@@ -194,20 +216,21 @@ Set<PharmacistOrderAction> pharmacistOrderActions(Order o, String? me) {
     OrderStatus.accepted => {PharmacistOrderAction.price, if (o.prescriptionId == null) PharmacistOrderAction.substitute, PharmacistOrderAction.refuse,
         PharmacistOrderAction.cancel, ...chat},
     OrderStatus.awaitingPayment => {PharmacistOrderAction.cancel, ...chat},
-    OrderStatus.shipping || OrderStatus.delivered || OrderStatus.cannotFulfil => chat,
+    OrderStatus.shipping || OrderStatus.deliveryFailed || OrderStatus.delivered || OrderStatus.cannotFulfil => chat,
     OrderStatus.cancelled => {},
   };
 }
 
 /// "Gửi cho dược sĩ" (S65). Không có số tiền nào.
 class OrderDraft {
-  final String? forMemberId, deliveryAddress, note, prescriptionId;
+  final String? forMemberId, deliveryAddress, note, prescriptionId, requestId;
   final bool pickup;
   final List<({String drugId, int quantity})> lines;
   final List<({int index, int quantity})> prescriptionLines;
   const OrderDraft({required this.pickup, required this.lines, this.forMemberId, this.deliveryAddress, this.note,
-    this.prescriptionId, this.prescriptionLines = const []});
+    this.prescriptionId, this.requestId, this.prescriptionLines = const []});
   Map<String, Object?> toJson() => {
+    'requestId': ?requestId,
     'forMemberId': ?forMemberId,
     'deliveryMethod': pickup ? 'PICKUP' : 'DELIVERY',
     if (!pickup) 'deliveryAddress': ?deliveryAddress,
@@ -310,7 +333,11 @@ abstract class PharmacistOrderApi {
   Future<Order> proposeSubstitute(String id, String itemId, {required String drugId, required int quantity, String? note});
 }
 
-class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPricing {
+abstract interface class OrderDeliveryReporting {
+  Future<Order> reportDeliveryIssue(String id, String reason);
+}
+
+class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPricing, OrderDeliveryReporting {
   final http.Client client;
   final Uri baseUrl;
   final ConsultationIdentity? Function() identity;
@@ -340,6 +367,9 @@ class HttpOrderApi implements OrderApi, PharmacistOrderApi, PrescriptionOrderPri
   Future<Order> transfer(String id) async => Order.fromJson(await _send('POST', '$_base/$id/transfer'));
   @override
   Future<Order> received(String id) async => Order.fromJson(await _send('POST', '$_base/$id/received'));
+  @override
+  Future<Order> reportDeliveryIssue(String id, String reason) async =>
+      Order.fromJson(await _send('POST', '$_base/$id/delivery-issue', {'reason': reason}));
   @override
   Future<OrderCheckout> checkout(String id, String gateway) async {
     final j = await _send('POST', '$_base/$id/checkout', {'gateway': gateway});

@@ -10,6 +10,9 @@ import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/pharmacist_repo.dar
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/rules.dart';
 import 'package:drfamilyoi_mobile_pharmacist/pharmacist/data/vietqr.dart';
 
+Matcher _pharmError(String message) =>
+    throwsA(isA<PharmError>().having((e) => e.message, 'message', message));
+
 PickedDoc _doc([int bytes = 1024]) =>
     PickedDoc('anh.jpg', Uint8List(bytes));
 
@@ -84,6 +87,18 @@ void main() {
       expect(payoutNameMatchesCertificate('   ', 'Trần Minh Khoa'), isFalse);
     });
 
+    test('N: bỏ học hàm "Dr." đầu tên (FE-17/13)', () {
+      expect(normalizeName('Dr. Nguyễn Thị Ánh'), 'NGUYEN THI ANH');
+    });
+
+    test('A: khoảng trắng đôi và gạch nối gộp thành một dấu cách (FE-17/14)', () {
+      expect(normalizeName('Lê  Văn-Tám'), 'LE VAN TAM');
+    });
+
+    test('B: "Dsa Minh" không phải học hàm nên giữ nguyên (FE-17/15)', () {
+      expect(normalizeName('Dsa Minh'), 'DSA MINH');
+    });
+
     test('đ không bị nuốt thành rỗng', () {
       expect(normalizeName('Đỗ Văn Anh Khoa'), 'DO VAN ANH KHOA');
     });
@@ -107,6 +122,27 @@ void main() {
 
     test('Supabase báo trùng mật khẩu cũ thì không ok', () {
       expect(PasswordRules.of('MatKhauManh12', notReused: false).ok, isFalse);
+    });
+
+    test('B: 11 ký tự thì chưa đủ độ dài (FE-04/05)', () {
+      final r = PasswordRules.of('MatKhau1234');
+      expect('MatKhau1234'.length, 11);
+      expect(r.longEnough, isFalse);
+      expect(r.ok, isFalse);
+    });
+
+    test('B: đúng 12 ký tự thì đủ độ dài và ok (FE-04/06)', () {
+      final r = PasswordRules.of('MatKhau12345');
+      expect('MatKhau12345'.length, 12);
+      expect(r.longEnough, isTrue);
+      expect(r.ok, isTrue);
+    });
+
+    test('A: toàn chữ thường thì mixedCase sai (FE-04/07)', () {
+      final r = PasswordRules.of('matkhaumanh12');
+      expect(r.longEnough, isTrue);
+      expect(r.mixedCase, isFalse);
+      expect(r.ok, isFalse);
     });
   });
 
@@ -135,6 +171,17 @@ void main() {
         expect(isValidLicenceNumber(bad), isFalse, reason: bad);
       }
       expect(normalizeLicenceNumber(' 12/cchn- d- syt- bg '), '12/CCHN-D-SYT-BG');
+    });
+
+    test('N: số CCHN theo mẫu DFOI-384 hợp lệ, mẫu cũ trước DFOI-384 không còn (FE-17/23-25, 27)', () {
+      expect(isValidLicenceNumber('257/CCHN-D-SYT-TV'), isTrue); // thay UTCID 23
+      expect(isValidLicenceNumber('16/HNA-CCHND'), isTrue); // thay UTCID 24
+      expect(isValidLicenceNumber(' 12/CCHN- D- SYT- BG '), isTrue); // thay UTCID 25 (khoảng trắng thừa)
+      expect(isValidLicenceNumber('1234567/CCHN-D-SYT-TV'), isFalse); // thay UTCID 27 (7 chữ số, quá 6)
+      expect(isValidLicenceNumber('123456/CCHN-D-SYT-TV'), isTrue); // biên 6 chữ số
+      for (final old in ['04-1198/HCM-CCHN', '04-1198/HCM', ' 04 - 1198 / HCM-CCHN ', '4-1198/HCM']) {
+        expect(isValidLicenceNumber(old), isFalse, reason: old);
+      }
     });
 
     test('ngày cấp CCHN: 01/01/1990 tới hôm nay', () {
@@ -216,7 +263,7 @@ void main() {
       expect(draft.step1Complete, isTrue);
       expect(draft.step2Complete, isTrue);
       expect(draft.step3Complete, isTrue);
-      await expectLater(PharmacistRepo.submitApplication(draft), completes);
+      await expectLater(PharmacistRepo.submitApplication(draft), completion('sample-application'));
     });
 
     test('BR-14 · sai tên chủ tài khoản thì chặn, không tải tệp nào lên', () {
@@ -232,16 +279,27 @@ void main() {
     test('thiếu ảnh chân dung thì chặn', () {
       final draft = _completeDraft()..portrait = null;
       expect(draft.step2Complete, isFalse);
-      expect(PharmacistRepo.submitApplication(draft),
-          throwsA(isA<PharmError>()));
+      expect(PharmacistRepo.submitApplication(draft), _pharmError('Hồ sơ còn thiếu thông tin bắt buộc.'));
     });
 
     test('chưa tick điều khoản thì chặn', () {
       final draft = _completeDraft()..termsAccepted = false;
       // Điều khoản là bước riêng sau p04: giấy tờ vẫn đủ, nhưng không nộp được.
       expect(draft.step2Complete, isTrue);
-      expect(PharmacistRepo.submitApplication(draft),
-          throwsA(isA<PharmError>()));
+      expect(PharmacistRepo.submitApplication(draft), _pharmError('Hồ sơ còn thiếu thông tin bắt buộc.'));
+    });
+
+    test('A: tên chứng chỉ chỉ có khoảng trắng thì chặn (FE-17/06)', () {
+      final draft = _completeDraft()..certificateName = ' ';
+      expect(PharmacistRepo.submitApplication(draft), _pharmError('Hồ sơ còn thiếu thông tin bắt buộc.'));
+    });
+
+    test('A: ảnh chân dung .heic không được hỗ trợ thì chặn (FE-17/07)', () {
+      final draft = _completeDraft()..portrait = PickedDoc('chan-dung.heic', Uint8List(8));
+      expect(
+          PharmacistRepo.submitApplication(draft),
+          _pharmError('chan-dung.heic có định dạng không được hỗ trợ. '
+              'Chỉ nhận ảnh JPG, PNG hoặc WEBP.'));
     });
 
     test('tệp quá 5 MB thì chặn', () {
@@ -494,6 +552,26 @@ void main() {
       expect(doc('a.bin', [...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBP'.codeUnits]).extension,
           'webp');
       expect(doc('a', '%PDF-1.7'.codeUnits).extension, 'pdf');
+    });
+
+    test('B: đúng 5 MiB thì chưa quá cỡ, thêm 1 byte thì quá (FE-17/32, 33)', () {
+      expect(PickedDoc('a.jpg', Uint8List(5 * 1024 * 1024)).tooLarge, isFalse);
+      expect(PickedDoc('a.jpg', Uint8List(5 * 1024 * 1024 + 1)).tooLarge, isTrue);
+    });
+
+    test('N: a.jpg 1 KB có contentType image/jpeg (FE-17/34)', () {
+      expect(PickedDoc('a.jpg', Uint8List(1024)).contentType, 'image/jpeg');
+    });
+
+    test('N: png, pdf, webp theo đuôi tên có contentType và sizeLabel đúng (FE-17/35)', () {
+      final png = PickedDoc('a.PNG', Uint8List(512 * 1024));
+      final pdf = PickedDoc('a.pdf', Uint8List((2.5 * 1024 * 1024).round()));
+      final webp = PickedDoc('a.webp', Uint8List(512 * 1024));
+      expect(png.contentType, 'image/png');
+      expect(pdf.contentType, 'application/pdf');
+      expect(webp.contentType, 'image/webp');
+      expect(png.sizeLabel, '512 KB');
+      expect(pdf.sizeLabel, '2.5 MB');
     });
 
     test('không nhận ra nội dung thì xét tên như cũ', () {

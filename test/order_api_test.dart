@@ -47,6 +47,8 @@ void main() {
     expect(a('AWAITING_PAYMENT'), {OrderAction.pay, OrderAction.cancel});
     expect(a('CANNOT_FULFIL'), {OrderAction.transfer, OrderAction.cancel});
     expect(a('SHIPPING'), {OrderAction.received, OrderAction.complain});
+    // A reported delivery issue keeps the customer able to confirm a late parcel or complain.
+    expect(a('DELIVERY_FAILED'), {OrderAction.received, OrderAction.complain});
     expect(a('DELIVERED'), {OrderAction.complain});
     expect(a('CANCELLED'), <OrderAction>{});
   });
@@ -144,6 +146,7 @@ void main() {
         PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
     expect(a('AWAITING_PAYMENT'), {PharmacistOrderAction.cancel, PharmacistOrderAction.chat});
     expect(a('SHIPPING'), {PharmacistOrderAction.chat}); // AC4: no cancel once paid
+    expect(a('DELIVERY_FAILED'), {PharmacistOrderAction.chat});
     expect(a('PENDING', holder: 'someone-else'), <PharmacistOrderAction>{});
   });
 

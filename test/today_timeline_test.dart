@@ -140,6 +140,63 @@ void main() {
   });
 
   group('S15', () {
+    testWidgets('S14 tải lại trạng thái khi màn xác nhận báo từ chối', (tester) async {
+      var loads = 0;
+      final dose = _dose('A', Duration.zero);
+      await tester.pumpWidget(MaterialApp(home: S14(loadDoses: () async {
+        loads++;
+        return loads == 1 ? [dose] : [];
+      })));
+      await tester.pumpAndSettle();
+      final before = loads;
+      Navigator.of(tester.element(find.byType(S14))).push(MaterialPageRoute<void>(
+        builder: (_) => S15(doses: [dose], recordTaken: (_) async => throw const DoseNotApplied('UNAVAILABLE')),
+      ));
+      await tester.pumpAndSettle();
+      expect(loads, greaterThan(before));
+      await tester.tap(find.text('Về trang Hôm nay'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hôm nay không có liều nào'), findsOneWidget);
+    });
+
+    for (final reason in ['STALE', 'UNAVAILABLE']) {
+      testWidgets('$reason không hiện thành công và yêu cầu tải lại lịch', (tester) async {
+        final before = MedicationTasks.doseRefresh.value;
+        final error = DoseNotApplied(reason);
+        await tester.pumpWidget(MaterialApp(
+          home: S15(doses: [_dose('A', Duration.zero)], recordTaken: (_) async => throw error),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.textContaining(error.message), findsOneWidget);
+        expect(find.text('Đã lưu'), findsNothing);
+        expect(find.textContaining('Đã ghi nhận'), findsNothing);
+        expect(find.text('Ghi nhầm? Hoàn tác'), findsNothing);
+        expect(find.text('Chờ đồng bộ khi có mạng'), findsNothing);
+        expect(MedicationTasks.doseRefresh.value, before + 1);
+      });
+    }
+
+    testWidgets('chỉ hoàn tác các thuốc đã ghi trong nhóm có một liều bị từ chối', (tester) async {
+      final undone = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        home: S15(
+          doses: [for (final name in ['A', 'B', 'C']) _dose(name, Duration.zero)],
+          recordTaken: (dose) async {
+            if (dose.name == 'B') throw const DoseNotApplied('STALE');
+            return true;
+          },
+          undoTaken: (dose) async => undone.add(dose.name),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('B ·'), findsOneWidget);
+      await tester.ensureVisible(find.text('Ghi nhầm? Hoàn tác'));
+      await tester.tap(find.text('Ghi nhầm? Hoàn tác'));
+      await tester.pumpAndSettle();
+      expect(undone, ['A', 'C']);
+      expect(find.text('Ghi nhầm? Hoàn tác'), findsNothing);
+    });
+
     testWidgets('ghi liều đúng cữ rồi báo đã lưu', (tester) async {
       TodayDose? recorded;
       final dose = _dose('Insulin', Duration.zero);
@@ -163,7 +220,7 @@ void main() {
         home: S15(doses: [_dose('Insulin', Duration.zero)], recordTaken: (_) async => false),
       ));
       await tester.pump();
-      expect(find.text('Đã lưu, sẽ tự gửi khi có mạng'), findsOneWidget);
+      expect(find.text('Chờ đồng bộ khi có mạng'), findsOneWidget);
     });
 
     testWidgets('bỏ qua liều gọi recordSkipped', (tester) async {

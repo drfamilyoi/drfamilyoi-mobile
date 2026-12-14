@@ -79,6 +79,10 @@ class PrescriptionLine {
   };
 }
 
+/// Quy cách bán dược sĩ chọn cho thuốc theo toa (báo giá toa, p60): chỉ đơn vị đếm theo liều, không Vỉ/Hộp, để
+/// số mua thành đúng tồn kho trong tủ thuốc (186).
+const saleUnits = ['Viên', 'Gói', 'Ống', 'Chai', 'Tuýp'];
+
 /// 184: [rxConfirmed] = dược sĩ xác nhận liều đúng với ảnh toa (bắt buộc cho dòng bán); [rx] khác null = liều
 /// dược sĩ sửa cho khớp toa.
 typedef PrescriptionReviewLine = ({
@@ -103,7 +107,12 @@ class PrescriptionRequest {
     this.counterAddress,
     this.quoteDeliveryFeeVnd,
     this.lines = const [],
+    this.forMemberId,
+    this.forMemberName,
   });
+
+  /// 187: toa mua hộ — người dùng thuốc (null = toa của người gửi).
+  final String? forMemberId, forMemberName;
 
   final String id, status;
   final DateTime createdAt;
@@ -118,9 +127,14 @@ class PrescriptionRequest {
   final List<PrescriptionLine> lines;
 
   bool get reviewed => status == 'REVIEWED';
+  bool get cancelled => status == 'CANCELLED';
+
+  /// Không còn chờ dược sĩ: thôi hỏi lại.
+  bool get settled => reviewed || cancelled;
   String get statusLabel => switch (status) {
     'REVIEWED' => 'Đã có phản hồi',
     'REVIEWING' => 'Dược sĩ đang xem',
+    'CANCELLED' => 'Đã huỷ',
     _ => 'Chờ dược sĩ',
   };
 
@@ -143,6 +157,8 @@ class PrescriptionRequest {
           ),
           _ => null,
         },
+        forMemberId: json['forMemberId'] as String?,
+        forMemberName: json['forMemberName'] as String?,
         lines: [
           for (final line in json['drugs'] as List? ?? const [])
             PrescriptionLine.fromJson(line as Map<String, dynamic>),
@@ -198,6 +214,11 @@ String prescriptionInboxError(Object? error) {
   return 'Chưa tải được toa cần tư vấn.';
 }
 
+String prescriptionCancelError(Object error) =>
+    error is PostgrestException && error.message.contains('an order was placed')
+        ? 'Toa này đã có đơn đặt mua. Huỷ đơn ở "Đơn thuốc của tôi" trước.'
+        : 'Chưa huỷ được toa. Vui lòng thử lại.';
+
 typedef PurchasePharmacy = ({String name, String address});
 
 class PrescriptionClaimed implements Exception {
@@ -240,15 +261,20 @@ class PrescriptionPurchaseApi {
     }
   }
 
-  Future<void> submit(String id, List<PrescriptionLine> lines) async {
+  /// 187: [forMemberId] = toa mua hộ thành viên nhóm mình làm chủ; null = toa của mình (DB cũ vẫn nhận).
+  Future<void> submit(String id, List<PrescriptionLine> lines, {String? forMemberId}) async {
     await _db.rpc<void>(
       'prescription_purchase_submit',
       params: {
         'p_id': id,
         'p_drugs': lines.map((line) => line.transcription).toList(),
+        'p_for_member': ?forMemberId,
       },
     );
   }
+
+  Future<void> cancel(String id) =>
+      _db.rpc<void>('prescription_purchase_cancel', params: {'p_id': id});
 
   Future<List<PrescriptionRequest>> list({required bool queue}) async {
     final rows = await _db.rpc<List<dynamic>>(

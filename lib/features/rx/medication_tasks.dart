@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../../core/constant/strings.dart' show notificationAccent, notificationIcon;
+import '../../core/request_id.dart';
 import '../../mode_switch.dart' show canOpenUserScreen, rootNavigatorKey;
 import '../auth/auth_service.dart' as auth;
 import '../auth/push_notification_service.dart' show openInbox, openServerPush, pharmacistAccountActive;
@@ -270,9 +271,18 @@ class DuplicateMedication implements Exception {
   String toString() => message;
 }
 
+class MedicationScheduleChanged implements Exception {
+  const MedicationScheduleChanged();
+}
+
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
-  static SupabaseClient get _db => Supabase.instance.client;
+  @visibleForTesting
+  static SupabaseClient? testClient;
+  static SupabaseClient get _db => testClient ?? Supabase.instance.client;
+
+  // S14 may still be mounted underneath the confirmation sheet or the alarm.
+  static final doseRefresh = ValueNotifier<int>(0);
   static const _offlineKey = 'offline_rx_actions';
   static const _lowStockThreshold = 5;
   static const _channelId = 'drfamilyoi_alarm_channel_v1';
@@ -1060,10 +1070,8 @@ class MedicationTasks {
 
   // ── Dose lifecycle ───────────────────────────────────────────────────────────
 
-  /// Ghi "đã uống" cho đúng một cữ: [doseId] (dòng log có sẵn), hoặc [scheduleId] +
-  /// [scheduledTime] từ payload của chuông. Thiếu cả hai (chuông hẹn trước bản này) thì
-  /// lấy cữ của [planId] gần giờ bấm nhất — trước đây luôn lấy cữ đầu tiên, nên uống cữ tối
-  /// thì cữ tối vẫn PENDING và job 039 báo người nhà là bỏ liều.
+  /// Dùng mã nhật ký nếu đã có. Với chuông cũ chỉ có mã thuốc, chỉ ghi khi
+  /// xác định được đúng một cữ, tránh đoán giờ sau khi người dùng đổi lịch.
   static Future<bool> markDoseTaken(
     String doseId,
     String planId,
@@ -1072,6 +1080,7 @@ class MedicationTasks {
     num doseQuantity = 1,
     String scheduleId = '',
     String scheduledTime = '',
+    String? scheduledDate,
   }) async {
     final now = DateTime.now();
     final currentUid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
@@ -1082,110 +1091,105 @@ class MedicationTasks {
       'scheduleId': scheduleId,
       'scheduledTime': scheduledTime,
       // Ngày của cữ chốt lúc bấm, không phải lúc đồng bộ.
-      'scheduledDate': scheduledTime.isNotEmpty ? doseDate(scheduledTime, now) : '',
+      'scheduledDate': scheduledDate ?? (scheduledTime.isNotEmpty ? doseDate(scheduledTime, now) : ''),
       'qty': doseQuantity > 0 ? doseQuantity : 1,
       'drugName': drugName,
       'action': 'taken',
       // Có hậu tố Z: chuỗi không múi giờ bị Postgres (session UTC) đọc là UTC, lệch 7 tiếng.
       'taken_at': now.toUtc().toIso8601String(),
     };
-    var synced = true;
-    try {
-      await _recordTaken(entry);
-    } catch (_) {
-      final prefs = await SharedPreferences.getInstance();
-      final actions = prefs.getStringList(_offlineKey) ?? [];
-      actions.add(jsonEncode(entry));
-      await prefs.setStringList(_offlineKey, actions);
-      synced = false;
-    }
+    final synced = await _serializeDoseAction(() async {
+      try {
+        await _recordTaken(entry, live: true);
+        return true;
+      } on DoseNotApplied {
+        // Refusal is final. Neither queue this tap nor move the alarm below.
+        rethrow;
+      } catch (_) {
+        final prefs = await SharedPreferences.getInstance();
+        final actions = prefs.getStringList(_offlineKey) ?? [];
+        await prefs.setStringList(_offlineKey, [...actions, jsonEncode(entry)]);
+        return false;
+      }
+    });
     // Taken ahead of time (S14): today's alarm for this dose must not ring any more, online or not.
     await _shiftTodaysAlarm(scheduleId, entry['scheduledDate'] as String, scheduledTime, forward: true);
     return synced;
   }
 
-  /// Ném lỗi khi mạng/DB lỗi (để xếp hàng thử lại); không gắn được vào cữ nào thì bỏ qua.
-  static Future<void> _recordTaken(Map<String, dynamic> e) async {
+  /// Lỗi kết nối được xếp hàng. Cữ không xác định được trả về DoseNotApplied.
+  /// [live] = the tap itself, not a queued replay: the server clock orders it.
+  static Future<void> _recordTaken(Map<String, dynamic> e, {bool live = false}) async {
     // Giờ máy (Việt Nam) để chọn cữ và ngày; dòng hàng đợi cũ không có múi giờ là giờ máy sẵn.
     final takenAt = (DateTime.tryParse(e['taken_at']?.toString() ?? '') ?? DateTime.now()).toLocal();
-    var planId = e['planId']?.toString() ?? '';
+    final planId = e['planId']?.toString() ?? '';
     final doseId = e['doseId']?.toString() ?? '';
     var scheduleId = e['scheduleId']?.toString() ?? '';
-    // S14 chỉ biết cữ: tìm thuốc của cữ để còn trừ kho.
-    if (!_isUuid(planId) && _isUuid(scheduleId)) {
-      final row = await _db.from('medication_schedules').select('plan_id').eq('id', scheduleId).maybeSingle();
-      planId = row?['plan_id']?.toString() ?? '';
-    }
     var time = e['scheduledTime']?.toString() ?? '';
     var date = e['scheduledDate']?.toString() ?? '';
     final qty = (e['qty'] as num?) ?? 1;
 
     if (!_isUuid(doseId) && !_isUuid(scheduleId)) {
-      if (!_isUuid(planId)) return; // chuông thử, thuốc tạo lúc offline: không có cữ để ghi
+      if (!_isUuid(planId)) throw const DoseNotApplied('UNAVAILABLE');
       final schedules = await _db
           .from('medication_schedules')
           .select('id, reminder_time')
           .eq('plan_id', planId);
-      if (schedules.isEmpty) return;
-      final nowMin = takenAt.hour * 60 + takenAt.minute;
-      int gap(Map s) {
-        final d = (_minutesOf(s['reminder_time'].toString()) - nowMin).abs();
-        return d > 720 ? 1440 - d : d;
-      }
-      final nearest = schedules.reduce((a, b) => gap(a) <= gap(b) ? a : b);
-      scheduleId = nearest['id'].toString();
-      time = nearest['reminder_time'].toString();
+      final matches = schedules.where((s) =>
+          time.isEmpty || hhmm(s['reminder_time'].toString()) == hhmm(time));
+      if (matches.length != 1) throw const DoseNotApplied('UNAVAILABLE');
+      scheduleId = matches.single['id'].toString();
+      time = matches.single['reminder_time'].toString();
     }
     if (!_isUuid(doseId) && date.isEmpty) date = doseDate(time, takenAt);
 
-    // Đã ghi rồi (bấm hai lần, hàng đợi phát lại) thì không trừ kho lần nữa.
-    final existing = _isUuid(doseId)
-        ? await _db.from('medication_logs').select('id, status').eq('id', doseId).maybeSingle()
-        : await _db
-            .from('medication_logs')
-            .select('id, status')
-            .eq('schedule_id', scheduleId)
-            .eq('scheduled_date', date)
-            .eq('scheduled_time', time)
-            .maybeSingle();
-    if (existing?['status']?.toString().toUpperCase() == DoseStatus.taken) return;
+    final status = e['action'] == 'undo' ? DoseStatus.pending : DoseStatus.taken;
+    await _recordDose(doseId, scheduleId, date, time, status, qty, live ? null : takenAt, e['drugName']?.toString() ?? '');
+  }
 
-    final takenIso = takenAt.toUtc().toIso8601String();
-    if (existing != null) {
-      await _db
-          .from('medication_logs')
-          .update({'status': DoseStatus.taken, 'taken_at': takenIso})
-          .eq('id', existing['id']);
-    } else if (_isUuid(scheduleId)) {
-      await _db.from('medication_logs').upsert({
-        'schedule_id': scheduleId,
-        'scheduled_date': date,
-        'scheduled_time': time,
-        'status': DoseStatus.taken,
-        'taken_at': takenIso,
-      }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
-    } else {
-      return;
+  static Future<void> _recordDose(
+    String id, String schedule, String date, String time, String status, num quantity, DateTime? at, String name,
+  ) async {
+    final result = await _db.rpc('record_medication_dose', params: {
+      'p_log': _isUuid(id) ? id : null,
+      'p_schedule': _isUuid(schedule) ? schedule : null,
+      'p_date': date.isEmpty ? null : date,
+      'p_time': time.isEmpty ? null : time,
+      'p_action': status,
+      'p_quantity': quantity > 0 ? quantity : 1,
+      'p_action_at': at?.toUtc().toIso8601String(),
+    }) as Map<String, dynamic>?;
+    if (result == null || result['applied'] != true) {
+      throw DoseNotApplied(result?['reason'] as String? ?? 'UNAVAILABLE');
     }
-
-    // Tồn kho đọc từ DB: số trong payload là số lúc hẹn chuông, ngày nào cũng như nhau.
-    if (_isUuid(planId)) {
-      final plan = await _db
-          .from('medication_plans')
-          .select('stock_quantity')
-          .eq('id', planId)
-          .maybeSingle();
-      final current = (plan?['stock_quantity'] as num?) ?? 0;
-      if (current > 0) {
-        final newStock = current >= qty ? current - qty : 0;
-        await _db.from('medication_plans').update({'stock_quantity': newStock}).eq('id', planId);
-        await checkRefill(planId.hashCode, e['drugName']?.toString() ?? '', newStock);
+    if (result['stockChanged'] != true) return;
+    final planId = result['planId'] as String;
+    final stock = result['stock'] as num;
+    try {
+      if (status == DoseStatus.taken) {
+        await checkRefill(planId.hashCode, name, stock);
+      } else {
+        await _clearRefillIfRestocked(planId, stock);
       }
+    } catch (e) {
+      debugPrint('Dose saved. Could not update refill reminder: $e');
     }
   }
 
-  /// Phát lại các lần "đã uống" lúc offline. Dòng nào không gắn được vào cữ nào thì
-  /// [_recordTaken] bỏ qua, nên không còn dòng kẹt lại mãi (trước đây update theo id rỗng).
+  static Future<void> _doseQueue = Future<void>.value();
+
+  /// Widget tests run each test in its own fake-async zone; a queue left by the previous test never
+  /// completes in the next one. The app has one zone, so only tests reset it.
+  @visibleForTesting
+  static void resetDoseQueue() => _doseQueue = Future<void>.value();
+
+  static Future<T> _serializeDoseAction<T>(Future<T> Function() action) {
+    final result = _doseQueue.then((_) => action());
+    _doseQueue = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
+
+  /// Bỏ thao tác hết hiệu lực khi đồng bộ để hàng đợi không bị kẹt.
   static bool _syncing = false;
 
   static Future<void> syncOfflineData() async {
@@ -1193,33 +1197,35 @@ class MedicationTasks {
     if (_syncing) return;
     _syncing = true;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final actions = prefs.getStringList(_offlineKey) ?? [];
-      if (actions.isEmpty) return;
+      await _serializeDoseAction(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final actions = prefs.getStringList(_offlineKey) ?? [];
+        if (actions.isEmpty) return;
 
-      final currentUid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
-      final remaining = <String>[];
-      for (final act in actions) {
-        Map<String, dynamic> entry;
-        try {
-          entry = jsonDecode(act) as Map<String, dynamic>;
-        } catch (_) {
-          continue; // hỏng thì bỏ, đừng giữ lại mãi
+        final currentUid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
+        final remaining = <String>[];
+        for (final act in actions) {
+          Map<String, dynamic> entry;
+          try {
+            entry = jsonDecode(act) as Map<String, dynamic>;
+          } catch (_) {
+            continue; // hỏng thì bỏ, đừng giữ lại mãi
+          }
+          // Drop queued entries belonging to a previous account on shared devices.
+          final owner = entry['userId']?.toString();
+          if (owner != null && currentUid != null && owner != currentUid) {
+            continue;
+          }
+          try {
+            await _recordTaken(entry);
+          } on DoseNotApplied {
+            // Superseded by a later action, or the dose is gone: drop it.
+          } catch (_) {
+            remaining.add(act);
+          }
         }
-        // Drop queued entries belonging to a previous account on shared devices.
-        final owner = entry['userId']?.toString();
-        if (owner != null && currentUid != null && owner != currentUid) {
-          continue;
-        }
-        try {
-          await _recordTaken(entry);
-        } catch (_) {
-          remaining.add(act);
-        }
-      }
-      // Liều bấm trong lúc đang đồng bộ: giữ lại, không ghi đè mất.
-      final added = (prefs.getStringList(_offlineKey) ?? []).where((a) => !actions.contains(a));
-      await prefs.setStringList(_offlineKey, [...remaining, ...added]);
+        await prefs.setStringList(_offlineKey, remaining);
+      });
     } finally {
       _syncing = false;
     }
@@ -1280,96 +1286,68 @@ class MedicationTasks {
     return doses..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
   }
 
-  /// Bỏ "đã uống" của [dose] khỏi hàng đợi offline. Trả về true nếu có — khi đó server
-  /// chưa hề biết liều này, không có gì để sửa trên đó.
-  static Future<bool> _dropQueued(TodayDose dose) async {
-    final prefs = await SharedPreferences.getInstance();
-    final actions = prefs.getStringList(_offlineKey) ?? [];
-    final kept = actions.where((act) {
+  static Future<void> _changeDose(TodayDose dose, String action) async {
+    final at = DateTime.now();
+    await _serializeDoseAction(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final actions = prefs.getStringList(_offlineKey) ?? [];
+      final logId = dose.logId ?? '';
+      final kept = actions.where((act) {
+        try {
+          final e = jsonDecode(act) as Map<String, dynamic>;
+          return !((_isUuid(logId) && e['doseId'] == logId) ||
+              (e['scheduleId'] == dose.scheduleId &&
+                  _minutesOf(e['scheduledTime']?.toString() ?? '') == _minutesOf(dose.time) &&
+                  (e['scheduledDate'] ?? dose.date) == dose.date));
+        } catch (_) {
+          return true;
+        }
+      }).toList();
+      final wasQueued = kept.length != actions.length;
       try {
-        final e = jsonDecode(act) as Map<String, dynamic>;
-        return !(e['scheduleId'] == dose.scheduleId &&
-            _minutesOf(e['scheduledTime']?.toString() ?? '') == _minutesOf(dose.time) &&
-            (e['scheduledDate'] ?? dose.date) == dose.date);
+        // The original write could already have committed before the phone lost its response.
+        await _recordDose(logId, dose.scheduleId, dose.date, dose.time, action, dose.quantity, null, dose.name);
+      } on DoseNotApplied {
+        // Discard superseded offline entries but still report this live refusal.
+        if (wasQueued) await prefs.setStringList(_offlineKey, kept);
+        rethrow;
       } catch (_) {
-        return true;
+        if (!wasQueued || action != DoseStatus.pending) rethrow;
+        final uid = auth.supabaseReady ? _db.auth.currentUser?.id : null;
+        kept.add(jsonEncode({
+          'userId': ?uid,
+          'doseId': logId,
+          'scheduleId': dose.scheduleId,
+          'scheduledTime': dose.time,
+          'scheduledDate': dose.date,
+          'qty': dose.quantity,
+          'drugName': dose.name,
+          'action': 'undo',
+          'taken_at': at.toUtc().toIso8601String(),
+        }));
       }
-    }).toList();
-    if (kept.length == actions.length) return false;
-    await prefs.setStringList(_offlineKey, kept);
-    return true;
+      if (wasQueued) await prefs.setStringList(_offlineKey, kept);
+    });
+    await _shiftTodaysAlarm(dose.scheduleId, dose.date, dose.time, forward: action != DoseStatus.pending);
   }
 
-  /// Trả lại số viên của một liều đã trừ kho.
-  static Future<void> _restoreStock(TodayDose dose) async {
-    final sched = await _db
-        .from('medication_schedules')
-        .select('plan_id, medication_plans(stock_quantity)')
-        .eq('id', dose.scheduleId)
-        .maybeSingle();
-    final planId = sched?['plan_id']?.toString();
-    final stock = (sched?['medication_plans'] as Map?)?['stock_quantity'] as num?;
-    if (planId != null && stock != null) {
-      await updateStockQuantity(planId, stock + dose.quantity);
-    }
-  }
-
-  static Future<Map<String, dynamic>?> _logOf(TodayDose dose) => _db
-      .from('medication_logs')
-      .select('id, status')
-      .eq('schedule_id', dose.scheduleId)
-      .eq('scheduled_date', dose.date)
-      .eq('scheduled_time', dose.time)
-      .maybeSingle();
-
-  /// Bỏ qua một cữ. Cần mạng (ném lỗi nếu không ghi được). Cữ đã ghi "đã uống" thì
-  /// trả lại số viên đã trừ; "đã uống" còn nằm trong hàng đợi offline thì bỏ luôn,
-  /// không thì lúc đồng bộ nó ghi đè SKIPPED.
-  static Future<void> markDoseSkipped(TodayDose dose) async {
-    await _dropQueued(dose);
-    final existing = await _logOf(dose);
-    final wasTaken = existing?['status']?.toString().toUpperCase() == DoseStatus.taken;
-    await _db.from('medication_logs').upsert({
-      'schedule_id': dose.scheduleId,
-      'scheduled_date': dose.date,
-      'scheduled_time': dose.time,
-      'status': DoseStatus.skipped,
-      'taken_at': null,
-    }, onConflict: 'schedule_id,scheduled_date,scheduled_time');
-    if (wasTaken) await _restoreStock(dose);
-    await _shiftTodaysAlarm(dose.scheduleId, dose.date, dose.time, forward: true);
-  }
+  static Future<void> markDoseSkipped(TodayDose dose) => _changeDose(dose, DoseStatus.skipped);
 
   /// "Đã uống" một thuốc của chuông (S25). Không có mạng thì xếp hàng, vẫn coi là xong.
-  static Future<void> takeAlarmDose(AlarmDose d) => markDoseTaken('', d.planId, d.name, d.stock,
+  static Future<bool> takeAlarmDose(AlarmDose d) => markDoseTaken('', d.planId, d.name, d.stock,
       doseQuantity: d.dose.isEmpty ? 1 : Dosage.parse(d.dose).amount,
       scheduleId: d.scheduleId,
       scheduledTime: d.time);
 
   /// "Bỏ qua" một thuốc của chuông (S25). Cần mạng (ném lỗi). Chuông thử, chuông hẹn trước
-  /// khi có scheduleId: không có cữ nào để ghi, coi như xong.
+  /// khi có scheduleId: không ghi được nếu thiếu thông tin cữ.
   static Future<void> skipAlarmDose(AlarmDose d) async {
-    if (!_isUuid(d.scheduleId) || d.time.isEmpty) return;
+    if (!_isUuid(d.scheduleId) || d.time.isEmpty) throw const DoseNotApplied('UNAVAILABLE');
     await markDoseSkipped(TodayDose(
         scheduleId: d.scheduleId, date: doseDate(d.time, DateTime.now()), time: d.time, name: d.name, dosage: d.dose));
   }
 
-  /// Hoàn tác "đã uống" bấm nhầm: cữ về PENDING (quá giờ thì job 039 báo người nhà
-  /// như mọi liều chưa uống, trừ liều trễ hơn 2 giờ: 069 không bao giờ báo) và trả lại số viên. Liều còn chờ offline thì chỉ cần bỏ khỏi
-  /// hàng đợi. Cần mạng cho trường hợp còn lại (ném lỗi nếu không ghi được).
-  static Future<void> undoDoseTaken(TodayDose dose) async {
-    if (!await _dropQueued(dose)) {
-      final existing = await _logOf(dose);
-      if (existing?['status']?.toString().toUpperCase() != DoseStatus.taken) return;
-      await _db
-          .from('medication_logs')
-          .update({'status': DoseStatus.pending, 'taken_at': null})
-          .eq('id', existing!['id']);
-      await _restoreStock(dose);
-    }
-    // Undone before its time: the alarm moved to tomorrow by "taken" rings today again.
-    await _shiftTodaysAlarm(dose.scheduleId, dose.date, dose.time, forward: false);
-  }
+  static Future<void> undoDoseTaken(TodayDose dose) => _changeDose(dose, DoseStatus.pending);
 
   // ── CRUD ─────────────────────────────────────────────────────────────────────
 
@@ -1394,7 +1372,7 @@ class MedicationTasks {
     syncOfflineData().ignore();
     final rows = await _db
         .from('medication_plans')
-        .select('*, medication_schedules(reminder_time, meal)')
+        .select('*, medication_schedules(id, reminder_time, meal)')
         .eq('patient_id', patient)
         .neq('status', 'INACTIVE')
         .order('created_at', ascending: false);
@@ -1438,6 +1416,7 @@ class MedicationTasks {
         'offline_alarm': r['alarm_enabled'] != false,
         'remind_before': r['remind_before'] == true,
         'alarm_times': slots.times,
+        'schedule_slots': {for (final s in schedules) s['id'] as String: s['reminder_time'] as String},
         'schedule_mode': r['schedule_mode'] ?? 'CUSTOM',
         'alarm_meals': slots.meals,
         'stock_quantity': stock,
@@ -1585,6 +1564,7 @@ class MedicationTasks {
     DateTime? startDate,
     bool longTerm = false,
     String? commercialDrugId,
+    String? requestId,
     String? patientId, // chủ nhóm thêm cho thành viên; null = của chính mình
     // 081: MEAL = giờ suy từ giờ ăn, đổi giờ ăn là cữ dời theo; [slotMeals] đi cặp với [alarmTimes].
     String scheduleMode = 'CUSTOM',
@@ -1601,7 +1581,8 @@ class MedicationTasks {
         Dosage.parse(dosagePerTime, fallbackForm: form).amount * dosesPerDay * (longTerm ? 30 : durationDays);
     // Không mạng thì ném lỗi cho S19 báo — trước đây nuốt lỗi, hẹn chuông với id giả
     // và báo "đã lưu" cho một thuốc không có trên server (không S14, không nhật ký).
-    final row = await _db.from('medication_plans').insert({
+    final planId = requestId ?? newRequestId();
+    final saved = await _saveSchedule(planId, name, {
       'patient_id': patientId ?? user?.id,
       'custom_medicine_name': name,
       // Chọn từ dược thư ở S19: gắn biệt dược thật, không chỉ chuỗi tên gõ tay.
@@ -1617,46 +1598,60 @@ class MedicationTasks {
       'alarm_enabled': offlineAlarm,
       'schedule_mode': scheduleMode,
       'meal_offset_minutes': scheduleMode == 'MEAL' ? mealOffsetMinutes : null,
-    }).select().single().catchError((Object e) => throw DuplicateMedication.matches(e) ? DuplicateMedication(name) : e);
-
-    final planId = row['id'] as String;
-    final slots = await _insertSlots(planId, alarmTimes, scheduleMode == 'MEAL' ? slotMeals : null);
+    }, [
+      for (var i = 0; i < alarmTimes.length; i++)
+        {
+          'time': alarmTimes[i],
+          'meal': scheduleMode == 'MEAL' && slotMeals != null && i < slotMeals.length ? slotMeals[i]?.code : null,
+        },
+    ]);
 
     if (offlineAlarm && armsHere(patientId, user?.id)) {
       await _armPlan(
         planId: planId,
         name: name,
-        slots: _sorted(slots),
+        slots: _sorted(saved.slots),
         endDate: endDate,
         startDate: start,
-        stock: stock,
+        stock: saved.stock,
         remindBefore: remindBefore,
         dose: dosagePerTime,
         note: mealTiming,
       );
     }
 
-    return {'id': planId, 'name': name, 'dosage_per_time': dosagePerTime};
+    return {
+      'id': planId, 'name': name, 'dosage_per_time': dosagePerTime,
+      'schedule_slots': {for (final s in saved.slots) s.id: s.time},
+    };
   }
 
   /// Chuông chỉ reo trên máy của người uống. Thuốc của thành viên được máy họ hẹn ở [resyncAlarms].
   static bool armsHere(String? patientId, String? uid) => patientId == null || patientId == uid;
 
-  /// Chèn từng giờ hẹn, trả về cả id để chuông biết mình thuộc cữ nào.
-  static Future<List<({String id, String time})>> _insertSlots(String planId, List<String> times,
-      [List<Meal?>? meals]) async {
-    final slots = <({String id, String time})>[];
-    for (var i = 0; i < times.length; i++) {
-      final t = times[i];
-      final meal = meals != null && i < meals.length ? meals[i] : null;
-      final r = await _db
-          .from('medication_schedules')
-          .insert({'plan_id': planId, 'reminder_time': t, 'meal': meal?.code})
-          .select('id, reminder_time')
-          .single();
-      slots.add((id: r['id'].toString(), time: r['reminder_time'].toString()));
+  static Future<({List<({String id, String time})> slots, num stock})> _saveSchedule(
+    String id, String name, Map<String, dynamic> plan, List<Map<String, dynamic>> slots, {
+    Map<String, String>? previousSlots, num? previousStock,
+  }) async {
+    try {
+      final result = await _db.rpc('save_medication_schedule', params: {
+        'p_id': id,
+        'p_plan': plan,
+        'p_slots': slots,
+        'p_previous_slots': previousSlots,
+        'p_previous_stock': previousStock,
+      }) as Map<String, dynamic>;
+      return (
+        slots: [for (final row in result['slots'] as List) (id: row['id'] as String, time: row['time'] as String)],
+        stock: (result['stock'] as num?) ?? 0,
+      );
+    } catch (e) {
+      if (e is PostgrestException && e.message == 'MEDICATION_SCHEDULE_CHANGED') {
+        throw const MedicationScheduleChanged();
+      }
+      if (DuplicateMedication.matches(e)) throw DuplicateMedication(name);
+      rethrow;
     }
-    return slots;
   }
 
   /// How editing a plan's times maps onto its existing schedule rows (DFOI-387 BUG-5).
@@ -1696,8 +1691,9 @@ class MedicationTasks {
   static List<({String id, String time})> _sorted(List<({String id, String time})> slots) =>
       [...slots]..sort((a, b) => _minutesOf(a.time).compareTo(_minutesOf(b.time)));
 
-  static Future<void> updateMedication({
+  static Future<Map<String, String>> updateMedication({
     required String id,
+    required Map<String, String> previousSlots,
     required String name,
     required String form,
     required String dosagePerTime,
@@ -1708,6 +1704,7 @@ class MedicationTasks {
     required bool remindBefore,
     required bool offlineAlarm,
     required num stockQuantity,
+    num? previousStock,
     required DateTime startDate,
     bool longTerm = false,
     String? commercialDrugId,
@@ -1720,7 +1717,20 @@ class MedicationTasks {
     // Sửa không còn đặt lại tồn kho và ngày kết thúc tính từ hôm nay: S19 gửi lại số còn
     // lại và ngày bắt đầu đang có, ngày kết thúc tính từ ngày bắt đầu.
     final endDate = endDateFor(startDate, durationDays, longTerm: longTerm);
-    await _db.from('medication_plans').update({
+    final wanted = {
+      for (var i = 0; i < alarmTimes.length; i++)
+        _minutesOf(alarmTimes[i]): meal && slotMeals != null && i < slotMeals.length ? slotMeals[i] : null,
+    };
+    final edit = planScheduleEdit(
+      [for (final entry in previousSlots.entries) (id: entry.key, minute: _minutesOf(entry.value))],
+      wanted.keys.toList(),
+    );
+    Map<String, dynamic> slot(int minute, [String? id]) => {
+      'id': id,
+      'time': _hhmm(minute ~/ 60, minute % 60),
+      'meal': wanted[minute]?.code,
+    };
+    final saved = await _saveSchedule(id, name, {
       'schedule_mode': scheduleMode,
       'meal_offset_minutes': meal ? mealOffsetMinutes : null,
       'custom_medicine_name': name,
@@ -1730,98 +1740,15 @@ class MedicationTasks {
       'stock_quantity': stockQuantity,
       'start_date': _date(startDate),
       'end_date': _date(endDate),
-      'status': 'ACTIVE',
       'remind_before': remindBefore,
       'alarm_enabled': offlineAlarm,
-    }).eq('id', id).catchError((Object e) => throw DuplicateMedication.matches(e) ? DuplicateMedication(name) : e);
-    // Sửa ở S19 cũng có thể là nạp thêm thuốc: gỡ thông báo sắp hết nếu đã vượt ngưỡng.
-    await _clearRefillIfRestocked(id, stockQuantity);
-
-    // medication_logs → medication_schedules is ON DELETE CASCADE: deleting a row deletes the
-    // dose history of that time, including today's "taken". Rows are kept or moved in place;
-    // see [planScheduleEdit].
-    final existing = await _db
-        .from('medication_schedules')
-        .select('id, reminder_time, meal')
-        .eq('plan_id', id);
-    // Meal of each time (081); custom times have none.
-    final wanted = {
-      for (var i = 0; i < alarmTimes.length; i++)
-        _minutesOf(alarmTimes[i]): meal && slotMeals != null && i < slotMeals.length ? slotMeals[i] : null,
-    };
-    final rowOf = {for (final r in existing) r['id'].toString(): r};
-    final plan = planScheduleEdit(
-      [for (final r in existing) (id: r['id'].toString(), minute: _minutesOf(r['reminder_time'].toString()))],
-      wanted.keys.toList(),
-    );
-    final today = _date(DateTime.now());
-    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
-    final slots = <({String id, String time})>[];
-
-    for (final sid in plan.keep) {
-      final r = rowOf[sid]!;
-      final code = wanted[_minutesOf(r['reminder_time'].toString())]?.code;
-      // Same time, new mode / meal: update in place.
-      if (r['meal'] != code) await _db.from('medication_schedules').update({'meal': code}).eq('id', sid);
-      slots.add((id: sid, time: r['reminder_time'].toString()));
-    }
-
-    for (final mv in plan.move) {
-      final to = _hhmm(mv.to ~/ 60, mv.to % 60);
-      await _db
-          .from('medication_schedules')
-          .update({'reminder_time': to, 'meal': wanted[mv.to]?.code})
-          .eq('id', mv.id);
-      // Today's dose moves with its time (as set_meal_times does in 081): job 008 does not create
-      // a second dose at the new time, and a dose already taken stays taken.
-      try {
-        final log = await _db
-            .from('medication_logs')
-            .select('id, status')
-            .eq('schedule_id', mv.id)
-            .eq('scheduled_date', today)
-            .eq('scheduled_time', _hhmm(mv.from ~/ 60, mv.from % 60))
-            .maybeSingle();
-        if (log != null) {
-          final pendingInPast = log['status']?.toString().toUpperCase() == DoseStatus.pending && mv.to <= nowMin;
-          await _db.from('medication_logs').update({
-            'scheduled_time': to,
-            // Moved into the past: no false "missed dose" alert to the family (same rule as 081).
-            if (pendingInPast) 'alerted_at': DateTime.now().toUtc().toIso8601String(),
-          }).eq('id', log['id']);
-        }
-      } catch (e) {
-        debugPrint('updateMedication: move today\'s log: $e');
-      }
-      slots.add((id: mv.id, time: to));
-    }
-
-    if (plan.remove.isNotEmpty) {
-      // Fewer times than before. Today's open dose of a removed time goes (it would be reported
-      // to the family as missed); the rest of its history moves to a kept row of the same plan
-      // before the row is deleted. Logs keep their own scheduled_time, so history reads the same
-      // and today's timeline (joined on the current time) does not show them.
-      final keeper = slots.first.id;
-      for (final sid in plan.remove) {
-        try {
-          await _db
-              .from('medication_logs')
-              .delete()
-              .eq('schedule_id', sid)
-              .eq('scheduled_date', today)
-              .eq('status', DoseStatus.pending);
-          await _db.from('medication_logs').update({'schedule_id': keeper}).eq('schedule_id', sid);
-        } catch (e) {
-          // Rare: the keeper once had the same time on the same day (unique key).
-          debugPrint('updateMedication: keep history of removed time: $e');
-        }
-        await _db.from('medication_schedules').delete().eq('id', sid);
-      }
-    }
-
-    final newTimes = [for (final m in plan.add) _hhmm(m ~/ 60, m % 60)];
-    slots.addAll(await _insertSlots(id, newTimes, [for (final m in plan.add) wanted[m]]));
-
+    }, [
+      for (final sid in edit.keep) slot(_minutesOf(previousSlots[sid]!), sid),
+      for (final move in edit.move) slot(move.to, move.id),
+      for (final minute in edit.add) slot(minute),
+    ], previousSlots: previousSlots, previousStock: previousStock);
+    await _clearRefillIfRestocked(id, saved.stock);
+    final slots = saved.slots;
     await _cancelPlan(id);
 
     if (offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {
@@ -1833,13 +1760,14 @@ class MedicationTasks {
         slots: _sorted(slots),
         endDate: endDate,
         startDate: startDate,
-        stock: stockQuantity,
+        stock: saved.stock,
         remindBefore: remindBefore,
         dose: dosagePerTime,
         note: mealTiming,
         handledToday: handled,
       );
     }
+    return {for (final s in slots) s.id: s.time};
   }
 
   static Future<bool> _hasQueuedDose(String planId) async {
@@ -1935,4 +1863,16 @@ class S25Keeper extends NavigatorObserver {
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     if (route.settings.name == 's25') MedicationTasks._onS25Removed(route);
   }
+}
+
+/// record_medication_dose changed nothing: [reason] STALE (a later action already won) or UNAVAILABLE
+/// (the dose is gone, or the caller may no longer edit it).
+class DoseNotApplied implements Exception {
+  final String reason;
+  const DoseNotApplied(this.reason);
+  String get message => reason == 'STALE'
+      ? 'Lịch hoặc trạng thái liều đã thay đổi. Hãy kiểm tra lại trong Hôm nay.'
+      : 'Không còn sửa được liều này.';
+  @override
+  String toString() => 'DoseNotApplied($reason)';
 }

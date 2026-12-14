@@ -187,8 +187,8 @@ class HistoryRefund {
   final DateTime? at;
   final String destination;
   final String? reason, complaintReference;
-  final bool done;
-  const HistoryRefund(this.at, this.destination, this.reason, this.complaintReference, this.done);
+  final bool done, simulated;
+  const HistoryRefund(this.at, this.destination, this.reason, this.complaintReference, this.done, {this.simulated = false});
 }
 
 class HistoryDetail {
@@ -227,7 +227,8 @@ class HistoryDetail {
       refund: r == null
           ? null
           : HistoryRefund(_dt(r['at']), '${r['destination'] ?? ''}', r['reason'] as String?,
-              r['complaintReference'] as String?, r['done'] == true),
+              r['complaintReference'] as String?, r['done'] == true,
+              simulated: (r['gatewayRef'] as String?)?.startsWith('SBRF-') == true),
       commissionRate: (b['commissionRate'] as num?)?.toDouble(),
       commissionVnd: (b['commissionVnd'] as num?)?.toInt(),
       netVnd: (b['netVnd'] as num?)?.toInt(),

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../features/family/family_service.dart' show hostMembers;
 import '../../features/orders/cart.dart';
 import '../../features/orders/prescription_purchase.dart';
 import '../../features/orders/prescription_rx.dart';
@@ -66,7 +67,7 @@ class _PrescriptionRequestsPageState extends State<PrescriptionRequestsPage> {
       prescriptionPurchaseResultPushes.addListener(_refreshOnResult);
       _life = AppLifecycleListener(onResume: _refreshQuietly);
       _poll = Timer.periodic(resultPollInterval, (_) async {
-        final waiting = await _requests.then((all) => all.any((r) => !r.reviewed), onError: (_) => false);
+        final waiting = await _requests.then((all) => all.any((r) => !r.settled), onError: (_) => false);
         if (waiting) _refreshQuietly();
       });
     }
@@ -271,8 +272,12 @@ class PrescriptionComposePage extends StatefulWidget {
     this.pickImage,
     this.readPrescription,
     this.returnOnSent = false,
+    this.members,
   });
   final PrescriptionPurchaseApi api;
+
+  /// Test truyền vào; app đọc [hostMembers] (rỗng khi không làm chủ nhóm nào).
+  final Future<List<({String id, String name})>> Function()? members;
   final Future<XFile?> Function(ImageSource)? pickImage;
   final Future<OcrResult> Function(File)? readPrescription;
   final bool returnOnSent;
@@ -304,6 +309,17 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
   bool _reading = false, _sending = false, _picking = false;
   bool _submitAttempted = false, _checkingSubmission = false;
   int _readVersion = 0;
+
+  List<({String id, String name})> _members = const [];
+  String? _forMember; // 187: null = toa của tôi
+
+  @override
+  void initState() {
+    super.initState();
+    (widget.members ?? hostMembers)().then((m) {
+      if (mounted) setState(() => _members = m);
+    }, onError: (Object _) {});
+  }
 
   bool get _canChangePhoto => !_sending && !_picking && !_checkingSubmission;
   bool get _busy => _reading || !_canChangePhoto;
@@ -501,7 +517,7 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
       );
       if (!mounted) return;
       _submitAttempted = true;
-      await widget.api.submit(_requestId!, lines);
+      await widget.api.submit(_requestId!, lines, forMemberId: _forMember);
       _deleteTempPhoto(photo);
       _photo = null;
       if (!mounted) return;
@@ -607,6 +623,30 @@ class _PrescriptionComposeState extends State<PrescriptionComposePage> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_members.isNotEmpty) ...[
+              ShellCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('Toa của ai?', style: serif(18, weight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Mua hộ người thân: dược sĩ xem hồ sơ sức khoẻ của người đó, thuốc vào lịch uống của họ.',
+                      style: serif(14, color: T.n700),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      Chip2('Tôi', key: const ValueKey('rx-for-me'), selected: _forMember == null,
+                          onTap: _sending ? null : () => setState(() => _forMember = null)),
+                      for (final m in _members)
+                        Chip2(m.name, key: ValueKey('rx-for-${m.id}'), selected: _forMember == m.id,
+                            onTap: _sending ? null : () => setState(() => _forMember = m.id)),
+                    ]),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             ShellCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -969,7 +1009,7 @@ class _PrescriptionResult extends StatefulWidget {
 class _PrescriptionResultState extends State<_PrescriptionResult> {
   late var request = widget.request;
   PrescriptionPurchaseApi get api => widget.api;
-  bool _openingChat = false;
+  bool _openingChat = false, _cancelling = false;
   String? _cartError;
 
   // DFOI-488: same as the list page — reload on resume, and every 10 s until the pharmacist answers.
@@ -981,9 +1021,9 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     super.initState();
     prescriptionPurchaseResultPushes.addListener(_onResult);
     _life = AppLifecycleListener(onResume: () => _reload(quiet: true));
-    if (!request.reviewed) {
+    if (!request.settled) {
       _poll = Timer.periodic(resultPollInterval, (t) {
-        request.reviewed ? t.cancel() : _reload(quiet: true);
+        request.settled ? t.cancel() : _reload(quiet: true);
       });
     }
   }
@@ -1016,6 +1056,8 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
       prescriptionLine: index,
       unitPriceVnd: line.unitPriceVnd,
       quoteDeliveryFeeVnd: request.quoteDeliveryFeeVnd,
+      forMemberId: request.forMemberId,
+      forMemberName: request.forMemberName,
     );
     if (!added || _cartError != null) {
       setState(() {
@@ -1115,6 +1157,33 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
     }
   }
 
+  Future<void> _cancel() async {
+    final ok = await showClinicalConfirmation(
+      context,
+      const ClinicalConfirmation(
+        title: 'Huỷ toa này?',
+        message: 'Dược sĩ sẽ không xem toa này nữa và trò chuyện về toa sẽ đóng. Bạn có thể gửi lại toa sau.',
+        confirmLabel: 'Huỷ toa',
+        cancelLabel: 'Giữ toa',
+        destructive: true,
+        confirmKey: ValueKey('rx-cancel-confirm'),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      await api.cancel(request.id);
+      if (cart.value.firstOrNull?.prescriptionId == request.id) cart.clear();
+      if (!mounted) return;
+      toast('Đã huỷ toa.');
+      await _reload();
+    } catch (e) {
+      if (mounted) toast(prescriptionCancelError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
   Widget _counterLocation() => ShellCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1152,6 +1221,8 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
           DateFormat('dd/MM/yyyy HH:mm').format(request.createdAt),
           style: serif(14, color: T.n700),
         ),
+        if (request.forMemberName case final member?)
+          Text('Mua hộ: $member', style: serif(14, weight: FontWeight.w600)),
         if (!widget.embedded && request.sessionId != null) ...[
           const SizedBox(height: 12),
           PrimaryButton(
@@ -1258,6 +1329,17 @@ class _PrescriptionResultState extends State<_PrescriptionResult> {
               _counterLocation(),
             ],
           ],
+        ],
+        if (!request.cancelled) ...[
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('rx-cancel'),
+              onPressed: _cancelling ? null : _cancel,
+              child: Text('Huỷ toa', style: serif(15, weight: FontWeight.w600, color: T.red)),
+            ),
+          ),
         ],
       ],
     );

@@ -6,6 +6,7 @@
 // uống" ở màn đang thấy thì stopAlarm() tắt cả chuông, hoặc S25 phía dưới (dispose sau
 // cùng) tắt mất chuông của liều vừa đến — một màn mất tiếng, một màn còn treo.
 // Test "liều reo sau gộp vào S25 đang mở" dưới đây là bản tự động của bước đó.
+import 'dart:convert';
 import 'package:drfamilyoi_mobile_pharmacist/features/rx/medication_tasks.dart';
 import 'package:drfamilyoi_mobile_pharmacist/mode_switch.dart';
 import 'package:drfamilyoi_mobile_pharmacist/prototype/screens/screens_safety.dart';
@@ -13,7 +14,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _sched = '22222222-2222-2222-2222-22222222222';
 
@@ -65,6 +69,7 @@ void main() {
     Future<void> pumpApp(WidgetTester tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       SharedPreferences.setMockInitialValues({});
+      MedicationTasks.resetDoseQueue();
       calls = [];
       stillRinging = '';
       tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -95,6 +100,85 @@ void main() {
 
     Iterable<String> resolved() =>
         calls.where((c) => c.method == 'resolveAlarm').map((c) => (c.arguments as Map)['payload'] as String);
+
+    for (final reason in ['STALE', 'UNAVAILABLE']) {
+      testWidgets('S25 $reason không dời chuông, xếp hàng hay báo đã uống', (tester) async {
+        await pumpApp(tester);
+        final before = MedicationTasks.doseRefresh.value;
+        final writes = <String>[];
+        MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false), httpClient: MockClient((r) async {
+          writes.add(r.url.path);
+          return http.Response(jsonEncode({'applied': false, 'reason': reason}), 200,
+              headers: {'content-type': 'application/json'}, request: r);
+        }));
+        addTearDown(() => MedicationTasks.testClient = null);
+        MedicationTasks.openS25Screen('A', _p(1, 'A'));
+        await tester.pumpAndSettle();
+        await tester.tap(reason == 'STALE' ? find.text('Tôi đã uống') : find.bySemanticsLabel('Đánh dấu đã uống A'));
+        await tester.pumpAndSettle();
+        expect(writes, ['/rest/v1/rpc/record_medication_dose']);
+        expect(MedicationTasks.doseRefresh.value, before + 1);
+        expect(find.text(DoseNotApplied(reason).message), findsOneWidget);
+        expect(find.text('Đóng chuông'), findsOneWidget);
+        expect(find.bySemanticsLabel('Đã uống A'), findsNothing);
+        expect(resolved(), isEmpty);
+        expect(calls.where((c) => c.method == 'listAlarms' || c.method == 'scheduleAlarm'), isEmpty);
+        expect((await SharedPreferences.getInstance()).getStringList('offline_rx_actions') ?? [], isEmpty);
+        await tester.tap(find.text('Đóng chuông'));
+        await tester.pumpAndSettle();
+        expect(resolved().single, _p(1, 'A'));
+        expect(find.byType(S25), findsNothing);
+      });
+    }
+
+    testWidgets('Uống tất cả chỉ đánh dấu các liều được chấp nhận', (tester) async {
+      await pumpApp(tester);
+      final a = _p(1, 'A');
+      final b = _p(2, 'B');
+      MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          httpClient: MockClient((r) async {
+            final ok = jsonDecode(r.body)['p_schedule'] == MedicationTasks.parsePayload(b).scheduleId;
+            return http.Response(jsonEncode({'applied': ok, if (!ok) 'reason': 'STALE'}), 200,
+                headers: {'content-type': 'application/json'}, request: r);
+          }));
+      addTearDown(() => MedicationTasks.testClient = null);
+      MedicationTasks.openS25Screen('A', [a, b].join('\n'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tôi đã uống tất cả'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Đã uống B'), findsOneWidget);
+      expect(find.bySemanticsLabel('Chưa cập nhật được A'), findsOneWidget);
+      expect(resolved(), isEmpty);
+      await tester.tap(find.text('Đóng chuông'));
+      await tester.pumpAndSettle();
+      expect(resolved().single.split('\n'), unorderedEquals([a, b]));
+    });
+
+    testWidgets('Chuông cũ không tự chọn một cữ khi thuốc có nhiều giờ uống', (tester) async {
+      await pumpApp(tester);
+      final requests = <String>[];
+      MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+          httpClient: MockClient((r) async {
+            requests.add(r.url.path);
+            return http.Response(jsonEncode([
+              {'id': '${_sched}1', 'reminder_time': '08:00:00'},
+              {'id': '${_sched}2', 'reminder_time': '18:00:00'},
+            ]), 200, headers: {'content-type': 'application/json'}, request: r);
+          }));
+      addTearDown(() => MedicationTasks.testClient = null);
+      MedicationTasks.openS25Screen('A', 'dose_9__A__${_sched}0__10');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tôi đã uống'));
+      await tester.pumpAndSettle();
+      expect(requests, ['/rest/v1/medication_schedules']);
+      expect(find.text('Không còn sửa được liều này.'), findsOneWidget);
+      expect(resolved(), isEmpty);
+      await tester.tap(find.text('Đóng chuông'));
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('liều reo sau gộp vào S25 đang mở; chuông chỉ tắt khi đánh dấu thuốc cuối', (tester) async {
       await pumpApp(tester);

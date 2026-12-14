@@ -751,7 +751,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
   Timer? _poll;
   bool _sending = false;
   bool _revoking = false;
-  List<FamilyInvitesModel> _emailInvites = const [];
+  List<SentEmailInvite> _emailInvites = const [];
 
   /// Pending email invites of this group, each with its own "Thu hồi" (C1.6).
   Future<void> _loadEmailInvites() async {
@@ -763,11 +763,11 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     }
   }
 
-  Future<void> _revoke(FamilyInvitesModel invite, {bool leave = false}) async {
+  Future<void> _revoke(String inviteId, {bool leave = false}) async {
     if (_revoking) return;
     setState(() => _revoking = true);
     try {
-      await revokeInvite(invite.id);
+      await revokeInvite(inviteId);
       toast('Đã thu hồi lời mời.');
       if (leave) {
         if (mounted) go(context, 's11');
@@ -909,7 +909,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
     if (!profileLive) return go(context, 's11');
     try {
       final invite = await pending;
-      if (mounted && invite != null) await _revoke(invite, leave: true);
+      if (mounted && invite != null) await _revoke(invite.id, leave: true);
     } catch (e) {
       if (mounted) toast(authErrorText(e), error: true);
     }
@@ -1028,7 +1028,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text(sentInviteEmails[inv.id] ?? 'Lời mời qua email',
+                        Text(inv.email.isEmpty ? 'Lời mời ${inv.id.split('-').first}' : inv.email,
                             style: serif(15, weight: FontWeight.w600)),
                         if (inv.createdAt != null) Text('Đã gửi lúc ${_hhmmDdmm(inv.createdAt)}', style: detail),
                         Text('Hết hạn lúc ${_hhmmDdmm(inv.expiresAt)}', style: detail),
@@ -1036,7 +1036,7 @@ class _S12State extends State<S12> with FamilyRefresh<S12> {
                           alignment: AlignmentDirectional.centerEnd,
                           child: TextButton(
                             style: TextButton.styleFrom(foregroundColor: T.red),
-                            onPressed: _revoking ? null : () => _revoke(inv),
+                            onPressed: _revoking ? null : () => _revoke(inv.id),
                             child: const Text('Thu hồi lời mời'),
                           ),
                         ),
@@ -1435,7 +1435,9 @@ class _S13State extends State<S13> {
                         backgroundColor: T.n200,
                       ),
                     ),
-                    Text(initials(name), style: serif(20, weight: FontWeight.w700)),
+                    // 187: ảnh của thành viên (S11/S16 truyền avatarUrl), không có thì chữ cái đầu.
+                    Avatar(initials(name), key: const ValueKey('s13-member-avatar'), size: 50,
+                        url: _member?['avatarUrl'] as String?),
                   ]),
                 ),
                 const SizedBox(width: 14),

@@ -21,6 +21,23 @@ void main() {
     }
   });
 
+  test('N: selectPeriod loads the literal range start per period (FE-20/01-05)', () async {
+    final literal = {
+      VitalPeriod.day: DateTime(2026, 9, 30),
+      VitalPeriod.week: DateTime(2026, 9, 24),
+      VitalPeriod.month: DateTime(2025, 10, 1),
+      VitalPeriod.quarter: DateTime(2026, 7, 1),
+    };
+    for (final entry in literal.entries) {
+      final repository = RecordingVitalRepository();
+      final controller = VitalsTrackingController(repository, now: () => now);
+      await controller.selectPeriod(entry.key);
+      if (repository.calls.isEmpty) await controller.load();
+      expect(repository.calls.last.from, entry.value, reason: '${entry.key}');
+      expect(repository.calls.last.to, now, reason: '${entry.key}');
+    }
+  });
+
   test(
     'metric switch, save refresh and delete refresh the repository',
     () async {

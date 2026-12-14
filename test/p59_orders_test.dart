@@ -369,7 +369,10 @@ void main() {
       await t.ensureVisible(units);
       await t.tap(units);
       await t.pumpAndSettle();
-      await t.tap(find.text('Vỉ').last);
+      // 186: chỉ quy cách đếm theo liều.
+      expect(find.text('Vỉ'), findsNothing);
+      expect(find.text('Hộp'), findsNothing);
+      await t.tap(find.text('Viên').last);
       await t.pumpAndSettle();
       await t.enterText(
         find.byKey(const ValueKey('rx-quote-price-0')),
@@ -382,7 +385,8 @@ void main() {
       await confirmDose(t, 0);
       await t.tap(find.text('Gửi kết quả'));
       await t.pumpAndSettle();
-      expect(find.text('Xem lại kết quả toa'), findsOneWidget);
+      expect(find.text('Kiểm tra lại với đơn thuốc'), findsOneWidget);
+      expect(find.textContaining('so với ảnh đơn thuốc'), findsOneWidget);
       expect(prescriptionApi.submittedLines, isEmpty);
       await t.tap(find.text('Chỉnh sửa'));
       await t.pumpAndSettle();
@@ -392,7 +396,7 @@ void main() {
       await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
       await t.pumpAndSettle();
       expect(prescriptionApi.submittedLines.single.unitPriceVnd, 25000);
-      expect(prescriptionApi.submittedLines.single.packaging, 'Vỉ');
+      expect(prescriptionApi.submittedLines.single.packaging, 'Viên');
       expect(prescriptionApi.submittedLines.single.rxConfirmed, isTrue);
       expect(prescriptionApi.submittedDeliveryFee, 10000);
 
@@ -572,7 +576,7 @@ void main() {
       final units = find.byKey(const ValueKey('rx-quote-packaging-0'));
       await t.tap(units);
       await t.pumpAndSettle();
-      await t.tap(find.text('Hộp').last);
+      await t.tap(find.text('Gói').last);
       await t.pumpAndSettle();
       await confirmDose(t, 0);
 
@@ -591,7 +595,7 @@ void main() {
       await t.tap(find.text('Gửi kết quả và kết thúc tư vấn'));
       await t.pumpAndSettle();
       expect(api.submittedCounterAddress, '12 Nguyễn Trãi, TP.HCM');
-      expect(api.submittedLines.single.packaging, 'Hộp');
+      expect(api.submittedLines.single.packaging, 'Gói');
       expect(api.submittedLines.single.unitPriceVnd, isNull);
     },
   );
@@ -712,7 +716,7 @@ void main() {
 
   testWidgets('184: the review needs each dosage confirmed against the prescription', (t) async {
     final api = await pumpReview(t, const [
-      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp',
+      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Viên',
           rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7)),
     ]);
     expect(find.text('7 ngày'), findsOneWidget);
@@ -731,7 +735,7 @@ void main() {
 
   testWidgets('184: the pharmacist corrects a misread dosage without a reason', (t) async {
     final api = await pumpReview(t, const [
-      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Hộp',
+      PrescriptionLine(name: 'Amoxicillin 500mg', classification: 'ETC', packaging: 'Viên',
           rx: Rx(dose: 1, doseUnit: 'viên', timesPerDay: 3, days: 7)),
     ]);
     await t.tap(find.byKey(const ValueKey('rx-edit-0')));
@@ -752,7 +756,7 @@ void main() {
   testWidgets('183: p60 shows the prescription dosage read-only and prices without it', (t) async {
     final api = FakePharmacistOrders(Order.fromJson({...orderJson('ACCEPTED', method: 'PICKUP'),
       'items': [{'id': 'i1', 'name': 'Amoxicillin', 'quantity': 1, 'available': true, 'prescriptionLine': 0,
-                 'packaging': 'Hộp', 'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 7}}]}));
+                 'packaging': 'Viên', 'rx': {'dose': 1, 'doseUnit': 'viên', 'days': 7}}]}));
     GoogleFonts.config.allowRuntimeFetching = false;
     t.view.physicalSize = const Size(800, 2400);
     t.view.devicePixelRatio = 1;
@@ -779,5 +783,23 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Thêm liều dùng'), findsNothing);
     expect(find.byKey(const ValueKey('p60-rx-edit-i1')), findsNothing);
+  });
+  testWidgets('187: the pharmacist sees who the medicine is for; a cancelled request is read-only', (t) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(body: PrescriptionReviewDetail(
+        request: PrescriptionRequest(
+          id: 'cancelled', status: 'CANCELLED', createdAt: DateTime(2026, 12, 6),
+          forMemberName: 'Mẹ',
+          lines: const [PrescriptionLine(name: 'Paracetamol 500mg')],
+        ),
+        api: _FakePrescriptionInbox(),
+      )),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Người dùng thuốc: Mẹ (mua hộ)'), findsOneWidget);
+    expect(find.text('Đã huỷ'), findsOneWidget);
+    expect(find.text('Trả toa về hàng đợi'), findsNothing);
+    expect(find.text('Gửi kết quả'), findsNothing);
   });
 }

@@ -35,9 +35,9 @@ class _FakeStore extends AiChatStore {
   @override
   Future<List<AiTurn>> messages(String id) async => msgs[id] ?? [];
   @override
-  Future<String> createSession(String title) async => 's${++_n}';
+  Future<String> createSession(String title, {String? requestId}) async => 's${++_n}';
   @override
-  Future<int> saveExchange(String id, String q, AiReply r) async {
+  Future<int> saveExchange(String id, String q, AiReply r, {String? exchangeId}) async {
     await saveGate?.future;
     return ++_id;
   }
@@ -211,6 +211,14 @@ void main() {
       expect(c.turns.last.feedback!.note, 'a' * 500);
       await c.setReason(t, 'OTHER', note: '   ');
       expect(c.turns.last.feedback!.note, isNull);
+    });
+
+    test('B: a short note is kept as-is (FE-24/04)', () async {
+      final t = await sent();
+      await c.vote(t, 'down');
+      await c.setReason(t, 'OTHER', note: 'a');
+      expect(c.turns.last.feedback!.reason, 'OTHER');
+      expect(c.turns.last.feedback!.note, 'a');
     });
 
     test('open carries ids and feedback', () async {
