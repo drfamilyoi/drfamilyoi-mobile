@@ -2197,18 +2197,6 @@ Future<void> showPrescriptionSource(
   ({MedicationOwner? owner})? forOwner,
   Future<List<MedicationOwner>> Function()? loadOwners,
 }) async {
-  final confirmed = await showClinicalConfirmation(
-    context,
-    const ClinicalConfirmation(
-      title: 'Xác nhận quét đơn thuốc',
-      message:
-          'Thuốc được trích xuất từ đơn sẽ giữ nguyên theo kết quả quét và không thể chỉnh sửa lại. '
-          'Vui lòng chụp ảnh rõ nét, đủ sáng và kiểm tra kỹ thông tin trước khi lưu.',
-      confirmLabel: 'Tiếp tục quét',
-      cancelLabel: 'Huỷ',
-    ),
-  );
-  if (confirmed != true || !context.mounted) return;
   var chosen = forOwner;
   if (chosen == null) {
     final load = loadOwners ?? (auth.supabaseReady ? loadEditableMembers : null);
@@ -3240,6 +3228,10 @@ class _S22State extends State<S22> {
         await Navigator.of(context)
             .pushNamed('s23', arguments: SavedWithNotes(check, what: '${saved.length} thuốc'));
       }
+      if (mounted && saved.isNotEmpty && duplicates.isEmpty && failed.isEmpty) {
+        final nav = Navigator.of(context);
+        if (nav.canPop()) nav.pop();
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -3635,6 +3627,29 @@ class _S22State extends State<S22> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      Panel(
+                        key: const ValueKey('s22-prescription-lock-notice'),
+                        bg: T.infoTint,
+                        border: T.info,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const PhosphorIcon(
+                              PhosphorIconsRegular.info,
+                              size: 18,
+                              color: T.infoInk,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Thuốc được trích xuất từ đơn sẽ giữ nguyên theo kết quả quét và không thể chỉnh sửa lại. Vui lòng kiểm tra kỹ thông tin trước khi lưu.',
+                                style: serif(14, color: T.infoInk, height: 1.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       if (drugs.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         ShellCard(
@@ -3696,35 +3711,21 @@ class _S22State extends State<S22> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
-                decoration: const BoxDecoration(
-                  color: T.shell,
-                  border: Border(top: BorderSide(color: T.n200)),
+              if (_saved.length < drugs.length)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                  decoration: const BoxDecoration(
+                    color: T.shell,
+                    border: Border(top: BorderSide(color: T.n200)),
+                  ),
+                  child: PrimaryButton(
+                    _saving
+                        ? 'Đang kiểm tra…'
+                        : 'Xác nhận & lưu ($pending)',
+                    icon: PhosphorIconsRegular.checkCircle,
+                    onTap: pending == 0 || _saving ? null : _saveSelected,
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    // Everything saved: nothing left to confirm, only "Xong".
-                    if (_saved.length < drugs.length) ...[
-                      PrimaryButton(
-                        _saving
-                            ? 'Đang kiểm tra…'
-                            : 'Xác nhận & lưu ($pending)',
-                        icon: PhosphorIconsRegular.checkCircle,
-                        onTap: pending == 0 || _saving ? null : _saveSelected,
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (_saved.length < drugs.length)
-                      GhostButton(
-                        'Xong',
-                        onTap: _saving ? null : () => back(context),
-                      )
-                    else
-                      PrimaryButton('Xong', onTap: () => back(context)),
-                  ],
-                ),
-              ),
             ],
           ),
         ),

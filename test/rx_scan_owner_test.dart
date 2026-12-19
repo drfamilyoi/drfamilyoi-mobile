@@ -10,7 +10,6 @@ Future<void> _open(
   WidgetTester tester, {
   Future<List<MedicationOwner>> Function()? load,
   ({MedicationOwner? owner})? forOwner,
-  bool confirm = true,
 }) async {
   await tester.pumpWidget(MaterialApp(
     home: Scaffold(
@@ -24,28 +23,15 @@ Future<void> _open(
   ));
   await tester.tap(find.text('quét'));
   await tester.pumpAndSettle();
-  expect(find.text('Xác nhận quét đơn thuốc'), findsOneWidget);
-  if (confirm) {
-    await tester.tap(find.text('Tiếp tục quét'));
-    await tester.pumpAndSettle();
-  }
 }
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
-  testWidgets('huỷ hộp thoại xác nhận thì không tải thành viên hay mở bảng ảnh', (tester) async {
-    var loaded = false;
-    await _open(tester, confirm: false, load: () async {
-      loaded = true;
-      return const [_member];
-    });
-    await tester.tap(find.text('Huỷ'));
-    await tester.pumpAndSettle();
-    expect(loaded, isFalse);
+  testWidgets('không hiện hộp thoại xác nhận trước khi quét', (tester) async {
+    await _open(tester, load: () async => const []);
     expect(find.text('Xác nhận quét đơn thuốc'), findsNothing);
-    expect(find.text('Thêm đơn thuốc này cho ai?'), findsNothing);
-    expect(find.text('Chụp ảnh đơn thuốc'), findsNothing);
+    expect(find.text('Chụp ảnh đơn thuốc'), findsOneWidget);
   });
 
   testWidgets('không có thành viên: mở thẳng bảng chụp/chọn ảnh', (tester) async {

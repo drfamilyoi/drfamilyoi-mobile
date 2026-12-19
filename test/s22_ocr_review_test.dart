@@ -42,6 +42,18 @@ Color? _pillColor(WidgetTester tester, String label) => tester
     .color;
 
 void main() {
+  testWidgets('hiện thông báo inline nhắc thuốc quét từ đơn không thể chỉnh sửa lại', (tester) async {
+    final opened = <Object?>[];
+    await tester.pumpWidget(_app(false, opened));
+    expect(find.byKey(const ValueKey('s22-prescription-lock-notice')), findsOneWidget);
+    expect(
+      find.text(
+        'Thuốc được trích xuất từ đơn sẽ giữ nguyên theo kết quả quét và không thể chỉnh sửa lại. Vui lòng kiểm tra kỹ thông tin trước khi lưu.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('chạm thuốc đã quét không mở S19 và không có nút sửa', (tester) async {
     final opened = <Object?>[];
     await tester.pumpWidget(_app(false, opened));
@@ -101,7 +113,7 @@ void main() {
     expect(opened, isEmpty);
   });
 
-  testWidgets('còn thuốc đã chọn chưa lưu thì Xong hỏi lại trước khi bỏ danh sách', (tester) async {
+  testWidgets('còn thuốc đã chọn chưa lưu thì quay lại hỏi trước khi bỏ danh sách', (tester) async {
     final opened = <Object?>[];
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -125,17 +137,18 @@ void main() {
     ));
     await tester.tap(find.text('mở S22'));
     await tester.pumpAndSettle();
+    expect(find.text('Xong'), findsNothing);
     await tester.tap(_boxFinder('Paracetamol 500mg'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Xong'));
+    await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     expect(find.text('Còn 1 thuốc chưa lưu'), findsOneWidget);
     await tester.tap(find.text('Ở lại'));
     await tester.pumpAndSettle();
     expect(find.byType(S22), findsOneWidget);
 
-    await tester.tap(find.text('Xong'));
+    await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bỏ'));
     await tester.pumpAndSettle();
@@ -229,9 +242,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved.single.longTerm, isTrue);
       expect(saved.single.error(MealTimes.defaults), isNull);
-      // Lưu hết thì nút lưu biến mất, không để lại một nút (0) bấm không được.
+      // Lưu hết thì nút lưu biến mất và không có nút Xong.
       expect(find.textContaining('Xác nhận & lưu'), findsNothing);
-      expect(find.text('Xong'), findsOneWidget);
+      expect(find.text('Xong'), findsNothing);
     });
 
     testWidgets('tick một dòng thiếu số ngày: huỷ thì không chọn, nhập thì chọn đúng dòng đó', (tester) async {
@@ -372,6 +385,8 @@ void main() {
       expect(find.text('Đã chọn 1/4'), findsOneWidget);
       expect(_box(tester, 'Hapacol').value, isFalse);
 
+      scaffoldMessengerKey.currentState?.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Xác nhận & lưu (1)'));
       await tester.pumpAndSettle();
       expect(calls, 2);
@@ -414,10 +429,56 @@ void main() {
       expect(find.textContaining('Đã lưu 1/2 thuốc. Chưa lưu được: Hapacol'), findsOneWidget);
       expect(find.text('Chưa lưu được'), findsOneWidget);
 
+      scaffoldMessengerKey.currentState?.hideCurrentSnackBar();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Xác nhận & lưu (1)'));
       await tester.pumpAndSettle();
       expect(saved, ['Augmentin', 'Hapacol']);
       expect(find.text('Đã lưu'), findsNWidgets(2));
+    });
+
+    testWidgets('bấm Xác nhận & lưu thành công thì tự động quay về trang Thuốc', (tester) async {
+      final saved = <String>[];
+      await tester.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: scaffoldMessengerKey,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Column(
+              children: [
+                const Text('Trang Thuốc'),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    settings: RouteSettings(
+                      name: 's22',
+                      arguments: OcrResult(drugs: [aug], sourceInfo: '', rawText: ''),
+                    ),
+                    builder: (_) => S22(
+                      checkAll: (names) async => MedicationCheck(checked: names),
+                      save: (d, _) async => saved.add(d.name),
+                      loadMeds: () async => const [],
+                      loadMealTimes: () async => MealTimes.defaults,
+                    ),
+                  )),
+                  child: const Text('mở S22'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('mở S22'));
+      await tester.pumpAndSettle();
+      expect(find.byType(S22), findsOneWidget);
+      expect(find.text('Xong'), findsNothing);
+
+      await tester.tap(_boxFinder('Augmentin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận & lưu (1)'));
+      await tester.pumpAndSettle();
+
+      expect(saved, ['Augmentin']);
+      expect(find.byType(S22), findsNothing);
+      expect(find.text('Trang Thuốc'), findsOneWidget);
     });
 
     testWidgets('máy chủ từ chối thuốc trùng tên (MED_017): thuốc khác vẫn lưu, dòng trùng báo lý do', (tester) async {
