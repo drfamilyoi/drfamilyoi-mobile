@@ -275,6 +275,10 @@ class MedicationScheduleChanged implements Exception {
   const MedicationScheduleChanged();
 }
 
+class PrescriptionMedicationLocked implements Exception {
+  const PrescriptionMedicationLocked();
+}
+
 class MedicationTasks {
   static final _notifications = FlutterLocalNotificationsPlugin();
   @visibleForTesting
@@ -1422,6 +1426,8 @@ class MedicationTasks {
         'stock_quantity': stock,
         // 184: thuốc theo toa dược sĩ đã xác nhận — S19 chỉ cho đổi giờ, chuông, tồn kho.
         'dose_locked': r['dose_locked'] == true,
+        // 201: thuốc xác nhận từ đơn quét (S22) thêm vào tủ thì không thể sửa được.
+        'prescription_locked': r['prescription_locked'] == true,
       };
     }).toList();
   }
@@ -1570,6 +1576,7 @@ class MedicationTasks {
     String scheduleMode = 'CUSTOM',
     int? mealOffsetMinutes,
     List<Meal?>? slotMeals,
+    bool prescriptionLocked = false,
   }) async {
     final user = _db.auth.currentUser;
     final now = DateTime.now();
@@ -1598,6 +1605,7 @@ class MedicationTasks {
       'alarm_enabled': offlineAlarm,
       'schedule_mode': scheduleMode,
       'meal_offset_minutes': scheduleMode == 'MEAL' ? mealOffsetMinutes : null,
+      'prescription_locked': prescriptionLocked,
     }, [
       for (var i = 0; i < alarmTimes.length; i++)
         {
@@ -1648,6 +1656,9 @@ class MedicationTasks {
     } catch (e) {
       if (e is PostgrestException && e.message == 'MEDICATION_SCHEDULE_CHANGED') {
         throw const MedicationScheduleChanged();
+      }
+      if (e is PostgrestException && e.hint == 'PRESCRIPTION_LOCKED') {
+        throw const PrescriptionMedicationLocked();
       }
       if (DuplicateMedication.matches(e)) throw DuplicateMedication(name);
       rethrow;
@@ -1768,6 +1779,48 @@ class MedicationTasks {
       );
     }
     return {for (final s in slots) s.id: s.time};
+  }
+
+  /// Cập nhật riêng cài đặt chuông báo thức cho thuốc từ đơn quét đã khoá chỉnh sửa (201).
+  static Future<void> updatePrescriptionAlarm({
+    required String id,
+    required String name,
+    required String dosagePerTime,
+    required String mealTiming,
+    required DateTime startDate,
+    required DateTime endDate,
+    required num stockQuantity,
+    required Map<String, String> previousSlots,
+    required bool offlineAlarm,
+    required bool remindBefore,
+    String? patientId,
+  }) async {
+    await _db.from('medication_plans').update({
+      'alarm_enabled': offlineAlarm,
+      'remind_before': remindBefore,
+    }).eq('id', id);
+    await _cancelPlan(id);
+    if (offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {
+      final slots = [
+        for (final entry in previousSlots.entries)
+          (id: entry.key, time: entry.value),
+      ];
+      final handled = await _handledToday({
+        for (final s in slots) s.id: _minutesOf(s.time),
+      });
+      await _armPlan(
+        planId: id,
+        name: name,
+        slots: _sorted(slots),
+        endDate: endDate,
+        startDate: startDate,
+        stock: stockQuantity,
+        remindBefore: remindBefore,
+        dose: dosagePerTime,
+        note: mealTiming,
+        handledToday: handled,
+      );
+    }
   }
 
   static Future<bool> _hasQueuedDose(String planId) async {
