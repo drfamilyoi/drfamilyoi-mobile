@@ -103,6 +103,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   bool _failed = false;
   int _filter = 0; // 0 đang dùng · 1 sắp hết · 2 đã kết thúc
+  bool _onlyPrescription = false;
   String _query = '';
 
   /// Tủ từ 8 thuốc trở lên thì có ô tìm (DFOI-470).
@@ -121,24 +122,31 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
 
   static bool _low(Map<String, dynamic> m) => !MedicationTasks.isRestocked((m['stock_quantity'] as num?) ?? 0);
 
-  List<Map<String, dynamic>> _inFilter(int filter) => switch (filter) {
-    1 => [
-      for (final m in _meds)
-        if (!_ended(m) && _low(m)) m,
-    ],
-    2 =>
-      [
+  List<Map<String, dynamic>> _inFilter(int filter) {
+    final base = switch (filter) {
+      1 => [
         for (final m in _meds)
-          if (_ended(m)) m,
-      ]..sort(
-        (a, b) =>
-            (_endDate(b) ?? DateTime(0)).compareTo(_endDate(a) ?? DateTime(0)),
-      ),
-    _ => [
-      for (final m in _meds)
-        if (!_ended(m)) m,
-    ],
-  };
+          if (!_ended(m) && _low(m)) m,
+      ],
+      2 =>
+        [
+          for (final m in _meds)
+            if (_ended(m)) m,
+        ]..sort(
+          (a, b) =>
+              (_endDate(b) ?? DateTime(0)).compareTo(_endDate(a) ?? DateTime(0)),
+        ),
+      _ => [
+        for (final m in _meds)
+          if (!_ended(m)) m,
+      ],
+    };
+    if (!_onlyPrescription) return base;
+    return [
+      for (final m in base)
+        if (m['prescription_locked'] == true) m,
+    ];
+  }
 
   List<Map<String, dynamic>> get _shown {
     final q = foldVietnamese(_query);
@@ -158,6 +166,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
     final ended = _ended(med);
     final days = perDay > 0 ? (stock / perDay).floor() : null;
     final low = !ended && _low(med);
+    final fromPrescription = med['prescription_locked'] == true;
     final stockLabel = ended
         ? end == null
               ? 'Đã kết thúc'
@@ -191,9 +200,18 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                   ),
                   if (!ended && stock > 0 && days != null && days > 0)
                     Text('Đủ khoảng $days ngày', style: serif(13, color: T.n700, height: 1.4)),
-                  if (low && stock > 0) ...[
+                  if (fromPrescription || (low && stock > 0)) ...[
                     const SizedBox(height: 5),
-                    const Tag('Sắp hết', bg: T.amberTint, fg: T.amber),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (fromPrescription)
+                          const Tag('Theo đơn quét', bg: T.infoTint, fg: T.infoInk),
+                        if (low && stock > 0)
+                          const Tag('Sắp hết', bg: T.amberTint, fg: T.amber),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -361,7 +379,52 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SectionLabel('Tủ thuốc'),
+                  SectionLabel(
+                    'Tủ thuốc',
+                    trailing: Semantics(
+                      button: true,
+                      selected: _onlyPrescription,
+                      child: Material(
+                        color: _onlyPrescription ? T.infoTint : T.shell,
+                        shape: StadiumBorder(
+                          side: BorderSide(color: _onlyPrescription ? T.info : T.n300),
+                        ),
+                        child: InkWell(
+                          key: const ValueKey('s18-filter-prescription'),
+                          customBorder: const StadiumBorder(),
+                          onTap: () => setState(() {
+                            _onlyPrescription = !_onlyPrescription;
+                            _visibleCount = _pageSize;
+                          }),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PhosphorIcon(
+                                  _onlyPrescription
+                                      ? PhosphorIconsBold.check
+                                      : PhosphorIconsRegular.scan,
+                                  size: 16,
+                                  color: _onlyPrescription ? T.infoInk : T.n700,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Theo đơn',
+                                  style: serif(
+                                    14,
+                                    weight: FontWeight.w600,
+                                    height: 1.3,
+                                    color: _onlyPrescription ? T.infoInk : T.n800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                   Row(
                     children: [
                       for (final (i, label) in const [
@@ -433,13 +496,27 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                 _message('Không có thuốc nào khớp "${_query.trim()}".')
               else if (shown.isEmpty)
                 _message(
-                  switch (_filter) {
-                    1 => 'Không có thuốc nào sắp hết.',
-                    2 => 'Chưa có thuốc nào đã kết thúc.',
-                    _ =>
-                      'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
-                  },
-                  action: _filter == 0
+                  _onlyPrescription
+                      ? switch (_filter) {
+                          1 => 'Không có thuốc theo đơn nào sắp hết.',
+                          2 => 'Chưa có thuốc theo đơn nào đã kết thúc.',
+                          _ => 'Chưa có thuốc nào thêm từ đơn.',
+                        }
+                      : switch (_filter) {
+                          1 => 'Không có thuốc nào sắp hết.',
+                          2 => 'Chưa có thuốc nào đã kết thúc.',
+                          _ =>
+                            'Chưa có thuốc nào. Thêm thuốc hoặc quét đơn để bắt đầu.',
+                        },
+                  action: _onlyPrescription
+                      ? TextButton(
+                          onPressed: () => setState(() {
+                            _onlyPrescription = false;
+                            _visibleCount = _pageSize;
+                          }),
+                          child: const Text('Xem tất cả thuốc'),
+                        )
+                      : _filter == 0
                       ? null
                       : TextButton(
                           onPressed: () => setState(() {
@@ -470,7 +547,7 @@ class _S18State extends State<S18> with CustomerTabRefresh<S18> {
                       )
                     : null
                 : PageContinuation(
-                    key: ValueKey(_filter),
+                    key: ValueKey('$_filter-$_onlyPrescription'),
                     hasMore: count < shown.length,
                     loading: false,
                     onLoad: () async =>
@@ -712,11 +789,19 @@ class S19 extends StatefulWidget {
     this.check,
     this.canRemove,
     this.closeMedication,
+    this.savePrescriptionAlarm,
   });
 
   final Future<bool> Function(String id)? canRemove;
   final Future<void> Function(String id, MedicationCloseAction action)?
   closeMedication;
+
+  /// Chỉ test truyền vào; app gọi [MedicationTasks.updatePrescriptionAlarm].
+  final Future<void> Function({
+    required String id,
+    required bool offlineAlarm,
+    required bool remindBefore,
+  })? savePrescriptionAlarm;
 
   /// Chỉ test truyền vào; app đọc [loadEditableMembers].
   final Future<List<MedicationOwner>> Function()? loadOwners;
@@ -1307,6 +1392,9 @@ class _S19State extends State<S19> {
     } on MedicationScheduleChanged {
       toast('Lịch uống đã thay đổi. Hãy mở lại thuốc để xem lịch mới trước khi sửa.', error: true,
           duration: const Duration(seconds: 6));
+    } on PrescriptionMedicationLocked {
+      toast('Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa.', error: true,
+          duration: const Duration(seconds: 6));
     } on DuplicateMedication catch (e) {
       toast(e.message, error: true, duration: const Duration(seconds: 6));
     } catch (_) {
@@ -1457,6 +1545,273 @@ class _S19State extends State<S19> {
     });
   }
 
+  Future<void> _saveLockedAlarm(Map<String, dynamic> plan) async {
+    if (_saving || _closing) return;
+    setState(() => _saving = true);
+    try {
+      final id = plan['id'].toString();
+      if (widget.savePrescriptionAlarm case final save?) {
+        await save(
+          id: id,
+          offlineAlarm: offlineAlarm,
+          remindBefore: remindBefore,
+        );
+      } else {
+        final name = _nameCtrl.text.trim().isEmpty
+            ? '${plan['name'] ?? 'Thuốc'}'
+            : _nameCtrl.text.trim();
+        final amount = parseQty(_doseCtrl.text) ?? 1;
+        final stock = parseQty(_stockCtrl.text) ?? (plan['stock_quantity'] as num?) ?? 0;
+        final endDate = MedicationTasks.endDateFor(
+          _startDate,
+          _durationDays ?? MedicationTasks.maxDurationDays,
+          longTerm: _longTerm,
+        );
+        await MedicationTasks.updatePrescriptionAlarm(
+          id: id,
+          name: name,
+          dosagePerTime: '${fmtQty(amount)} $_unit',
+          mealTiming: _selectedMeal,
+          startDate: _startDate,
+          endDate: endDate,
+          stockQuantity: stock,
+          previousSlots: _originalSlots ?? const {},
+          offlineAlarm: offlineAlarm,
+          remindBefore: remindBefore,
+          patientId: _ownerId,
+        );
+      }
+      if (!mounted) return;
+      toast('Đã cập nhật báo thức.');
+      _leave({
+        ...plan,
+        'offline_alarm': offlineAlarm,
+        'remind_before': remindBefore,
+      });
+    } catch (_) {
+      if (mounted) {
+        toast('Chưa lưu được báo thức — kiểm tra kết nối mạng rồi thử lại.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _lockedPrescriptionMedication(Map<String, dynamic> plan, {required bool cabinet}) {
+    final slots = _mealMode ? _mealSlots : null;
+    final relation = switch (_mealOffset) { < 0 => 'trước', 0 => 'trong', _ => 'sau' };
+    final doseAmount = fmtQty(parseQty(_doseCtrl.text) ?? 1);
+    final stockText = _stockCtrl.text.trim();
+    final durationText = _longTerm
+        ? 'Dài hạn'
+        : _durationDays == null
+            ? '—'
+            : '$_durationDays ngày, từ ${_dmy(_startDate)}';
+    final endNote = !_longTerm && _durationDays != null
+        ? 'Uống tới hết ngày ${_dmy(MedicationTasks.endDateFor(_startDate, _durationDays!))}.'
+        : _longTerm
+            ? 'Không có ngày kết thúc — nhắc tới khi bạn ngừng thuốc.'
+            : null;
+
+    Widget row(String label, String value) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 120,
+                child: Text(label, style: serif(14, color: T.n700)),
+              ),
+              Expanded(
+                child: Text(value, style: serif(15, weight: FontWeight.w600, height: 1.35)),
+              ),
+            ],
+          ),
+        );
+
+    final screen = Screen(
+      masthead: Masthead(
+        kicker: '',
+        title: 'Chi tiết thuốc',
+        actions: [
+          if (cabinet && _checkingActions)
+            const SizedBox.square(
+              dimension: 48,
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel: 'Đang kiểm tra lịch sử',
+                ),
+              ),
+            )
+          else if (cabinet)
+            RoundIconButton(
+              PhosphorIconsRegular.dotsThree,
+              key: const ValueKey('s19-tracking-actions'),
+              tooltip: 'Quản lý thuốc',
+              onTap: _saving || _closing ? null : () => _showTrackingActions(plan),
+            ),
+          RoundIconButton(
+            PhosphorIconsRegular.x,
+            tooltip: 'Đóng',
+            onTap: _closing ? null : () => _leave(),
+          ),
+        ],
+      ),
+      bottomSafeArea: true,
+      footer: Container(
+        padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 8),
+        decoration: const BoxDecoration(
+          color: T.shell,
+          border: Border(top: BorderSide(color: T.n200)),
+        ),
+        child: _saving || _closing
+            ? const SizedBox(
+                height: 52,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : PrimaryButton('Lưu báo thức', onTap: () => _saveLockedAlarm(plan)),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_ownerId != null) ...[
+            _MedicationOwnerCard(
+              name: _ownerName ?? 'Thành viên',
+              avatarUrl: _ownerAvatarUrl,
+              relationship: _ownerRelationship,
+            ),
+            const SizedBox(height: 16),
+          ],
+          Padding(
+            key: const ValueKey('s19-prescription-locked'),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Panel(
+              bg: T.infoTint,
+              border: T.info,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const PhosphorIcon(PhosphorIconsRegular.lockSimple, size: 18, color: T.infoInk),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc, nhưng bạn vẫn có thể chỉnh chuông báo thức.',
+                      style: serif(14, color: T.infoInk, height: 1.45),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ShellCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Tag('Theo đơn quét', bg: T.infoTint, fg: T.infoInk),
+                const SizedBox(height: 10),
+                Text(
+                  _nameCtrl.text.isEmpty ? '${plan['name'] ?? 'Thuốc'}' : _nameCtrl.text,
+                  style: serif(T.titleSize, weight: FontWeight.w700, height: 1.25),
+                ),
+                const SizedBox(height: 16),
+                row('Dạng thuốc', _selectedForm),
+                row('Liều mỗi lần', '$doseAmount $_unit'),
+                row('Hướng dẫn dùng', _selectedMeal),
+                row('Hiện có', stockText.isEmpty ? '—' : '$stockText $_unit'),
+                row('Thời gian dùng', durationText),
+                if (endNote != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(endNote, style: serif(13, color: T.n700, height: 1.4)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Giờ uống', style: serif(T.sectionSize, weight: FontWeight.w600)),
+          const SizedBox(height: 10),
+          if (slots != null) ...[
+            for (var i = 0; i < slots.times.length; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: T.shell,
+                  borderRadius: BorderRadius.circular(T.cardRadius),
+                  border: Border.all(color: T.line),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(color: Slot.of(slots.times[i]).color, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${slots.times[i]} · $relation bữa ${slots.meals[i].noun}',
+                        style: serif(17, weight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ] else ...[
+            for (final t in _alarmTimes)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: T.shell,
+                  borderRadius: BorderRadius.circular(T.cardRadius),
+                  border: Border.all(color: T.line),
+                ),
+                child: Row(
+                  children: [
+                    const ClinicalGlyph(PhosphorIconsRegular.clock, tint: T.infoTint, ink: T.infoInk, size: 32),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_partOfDay(t), style: serif(16))),
+                    Text(t, style: serif(18, color: T.emerald, weight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
+          ShellCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                GestureDetector(
+                  onTap: _saving ? null : () => setState(() => offlineAlarm = !offlineAlarm),
+                  child: ToggleRow(
+                    title: 'Chuông báo thức',
+                    rationale: offlineAlarm
+                        ? 'Reo to đúng giờ, cả khi không có mạng.'
+                        : 'Đã tắt: không có chuông, chỉ còn thông báo nhắc khi có mạng.',
+                    value: offlineAlarm,
+                  ),
+                ),
+                if (offlineAlarm)
+                  GestureDetector(
+                    onTap: _saving ? null : () => setState(() => remindBefore = !remindBefore),
+                    child: ToggleRow(
+                      title: 'Báo thức sớm 5 phút',
+                      rationale: 'Thêm một lần chuông 5 phút trước mỗi buổi.',
+                      value: remindBefore,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return PopScope(canPop: !_closing, child: screen);
+  }
+
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context)?.settings.arguments;
@@ -1465,6 +1820,9 @@ class _S19State extends State<S19> {
       return _closedMedication(route);
     }
     final cabinet = edit && route['from_cabinet'] == true;
+    if (edit && route['prescription_locked'] == true) {
+      return _lockedPrescriptionMedication(route, cabinet: cabinet);
+    }
     // A drug read from a prescription (S22) is edited here before it goes into the cabinet: the user tapped
     // "sửa" on it, so the screen says so even though saving creates the plan.
     final ocrReview = route is Map<String, dynamic> && route['ocr_review'] == true;
@@ -2533,15 +2891,6 @@ class _S22State extends State<S22> {
     }
   }
 
-  /// The user picked the dictionary's spelling of a misread name: it is now a registered name.
-  void _useSuggestion(int i, String name) {
-    setState(() {
-      _drugs[i] = _drugs[i].withName(name);
-      _drafts[i] = _drafts[i].withName(name);
-      _lookups[i] = const OcrNameLookup(1);
-      _confirmedLow.remove(i);
-    });
-  }
 
   /// Giờ ăn và tủ thuốc. Không đọc được thì giờ ăn mặc định và không nhận ra thuốc trùng —
   /// BE vẫn báo trùng hoạt chất lúc kiểm.
@@ -2755,7 +3104,7 @@ class _S22State extends State<S22> {
     final noDays = [for (final i in rows) if (!_drafts[i].hasDuration) i];
     if (noDays.isNotEmpty) {
       final apply = await _askDays(
-          '${noDays.length} thuốc chưa có số ngày. Lựa chọn này dùng cho cả ${noDays.length}; thuốc nào khác thì chạm vào thuốc đó để sửa.');
+          '${noDays.length} thuốc chưa có số ngày. Lựa chọn này dùng cho cả ${noDays.length} thuốc.');
       if (apply == null || !mounted) return;
       for (final i in noDays) {
         _drafts[i] = apply(_drafts[i]);
@@ -2769,7 +3118,7 @@ class _S22State extends State<S22> {
     toast(
         _existing.containsKey(i)
             ? 'Thuốc này đã có trong tủ thuốc. Chạm vào thẻ để cập nhật.'
-            : 'Thuốc này thiếu ${_drafts[i].blocker}. Chạm vào thẻ để bổ sung.',
+            : 'Thuốc này thiếu ${_drafts[i].blocker}, không thể lưu từ đơn quét. Vui lòng chụp lại đơn rõ hơn.',
         error: true);
   }
 
@@ -2824,7 +3173,7 @@ class _S22State extends State<S22> {
             _ticked.removeAll(drop);
             _flagged.addAll(drop);
           });
-          toast('Đã bỏ chọn ${drop.map((i) => _drugs[i].name).join(', ')}. Chạm vào thẻ để xem và lưu riêng.');
+          toast('Đã bỏ chọn ${drop.map((i) => _drugs[i].name).join(', ')} do có xung đột thuốc.');
         }
         if (decision != BatchDecision.saveAnyway) return;
       }
@@ -2879,6 +3228,10 @@ class _S22State extends State<S22> {
         await Navigator.of(context)
             .pushNamed('s23', arguments: SavedWithNotes(check, what: '${saved.length} thuốc'));
       }
+      if (mounted && saved.isNotEmpty && duplicates.isEmpty && failed.isEmpty) {
+        final nav = Navigator.of(context);
+        if (nav.canPop()) nav.pop();
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -2920,11 +3273,10 @@ class _S22State extends State<S22> {
     final drug = _drugs[i], draft = _drafts[i];
     final saved = _saved.contains(i), existing = _existing.containsKey(i);
     final score = _score(i);
-    final suggestion = _lookups[i]?.suggestion;
     final course = draft.course;
     final courseNote = course?.message;
     final plan = saved ? _savedPlans[i] : null;
-    final canEdit = !saved || plan?['id'] != null;
+    final canEdit = !saved && existing;
     final low = _low(i) && !_confirmedLow.contains(i) && !saved && !existing;
     final missing = draft.missing;
     final failed = _failed.contains(i);
@@ -2962,7 +3314,7 @@ class _S22State extends State<S22> {
         : draft.days == null
         ? null
         : '${draft.days} ngày';
-    final canChangeDays = !saved && !existing && draft.dose != null;
+    final canChangeDays = !saved && !existing && draft.dose != null && !draft.hasDuration;
     final valueStyle = serif(14, height: 1.4);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -3089,12 +3441,6 @@ class _S22State extends State<S22> {
                         ),
                         if (score.reasons.isNotEmpty)
                           Text(score.reasons.join(' · '), style: serif(13, color: T.n700, height: 1.4)),
-                        if (suggestion != null)
-                          TextButton.icon(
-                            onPressed: _saving ? null : () => _useSuggestion(i, suggestion),
-                            icon: const PhosphorIcon(PhosphorIconsRegular.arrowsClockwise, size: 18),
-                            label: Text('Dùng tên "$suggestion"'),
-                          ),
                         if (courseNote != null) ...[
                           const SizedBox(height: 8),
                           Panel(
@@ -3281,6 +3627,29 @@ class _S22State extends State<S22> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      Panel(
+                        key: const ValueKey('s22-prescription-lock-notice'),
+                        bg: T.infoTint,
+                        border: T.info,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const PhosphorIcon(
+                              PhosphorIconsRegular.info,
+                              size: 18,
+                              color: T.infoInk,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Thuốc được trích xuất từ đơn sẽ giữ nguyên theo kết quả quét và không thể chỉnh sửa lại. Vui lòng kiểm tra kỹ thông tin trước khi lưu.',
+                                style: serif(14, color: T.infoInk, height: 1.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       if (drugs.isNotEmpty) ...[
                         const SizedBox(height: 12),
                         ShellCard(
@@ -3342,35 +3711,21 @@ class _S22State extends State<S22> {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
-                decoration: const BoxDecoration(
-                  color: T.shell,
-                  border: Border(top: BorderSide(color: T.n200)),
+              if (_saved.length < drugs.length)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(T.pageH, 12, T.pageH, 12),
+                  decoration: const BoxDecoration(
+                    color: T.shell,
+                    border: Border(top: BorderSide(color: T.n200)),
+                  ),
+                  child: PrimaryButton(
+                    _saving
+                        ? 'Đang kiểm tra…'
+                        : 'Xác nhận & lưu ($pending)',
+                    icon: PhosphorIconsRegular.checkCircle,
+                    onTap: pending == 0 || _saving ? null : _saveSelected,
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    // Everything saved: nothing left to confirm, only "Xong".
-                    if (_saved.length < drugs.length) ...[
-                      PrimaryButton(
-                        _saving
-                            ? 'Đang kiểm tra…'
-                            : 'Xác nhận & lưu ($pending)',
-                        icon: PhosphorIconsRegular.checkCircle,
-                        onTap: pending == 0 || _saving ? null : _saveSelected,
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (_saved.length < drugs.length)
-                      GhostButton(
-                        'Xong',
-                        onTap: _saving ? null : () => back(context),
-                      )
-                    else
-                      PrimaryButton('Xong', onTap: () => back(context)),
-                  ],
-                ),
-              ),
             ],
           ),
         ),

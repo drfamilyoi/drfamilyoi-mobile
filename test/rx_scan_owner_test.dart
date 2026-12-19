@@ -28,6 +28,12 @@ Future<void> _open(
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+  testWidgets('không hiện hộp thoại xác nhận trước khi quét', (tester) async {
+    await _open(tester, load: () async => const []);
+    expect(find.text('Xác nhận quét đơn thuốc'), findsNothing);
+    expect(find.text('Chụp ảnh đơn thuốc'), findsOneWidget);
+  });
+
   testWidgets('không có thành viên: mở thẳng bảng chụp/chọn ảnh', (tester) async {
     await _open(tester, load: () async => const []);
     expect(find.text('Thêm đơn thuốc này cho ai?'), findsNothing);
