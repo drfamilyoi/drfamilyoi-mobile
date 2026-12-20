@@ -45,6 +45,7 @@ void main() {
       _med('Metformin', end: _day(10), days: 40),
     ]);
     expect(find.text('Thuốc của tôi'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Metformin').hitTestable(), 100);
     expect(find.text('Metformin'), findsOneWidget);
     expect(find.text('Amoxicillin'), findsNothing);
     expect(find.text('Vitamin D'), findsNothing);
@@ -147,6 +148,7 @@ void main() {
       _med('Metformin', end: _day(2), days: 33),
       _med('Amlodipine', end: DateTime(9999, 12, 31), longTerm: true, stock: 60),
     ]);
+    await tester.scrollUntilVisible(find.text('Còn 20 viên').hitTestable(), 100);
     expect(find.text('Còn 20 viên'), findsOneWidget);
     expect(find.text('Đủ khoảng 10 ngày'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Còn 60 viên').hitTestable(), 100);
@@ -242,6 +244,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _pump(tester, [...seven, _med('Vitamin C', end: _day(10), days: 40)]);
     final search = find.byKey(const ValueKey('s18-search'));
+    await tester.scrollUntilVisible(search, 100, scrollable: find.byType(Scrollable).first);
     expect(search, findsOneWidget);
     await tester.enterText(search, 'ha ap');
     await tester.pumpAndSettle();
@@ -280,5 +283,71 @@ void main() {
     await tester.tap(row);
     await tester.pump();
     expect(scheduled, 1);
+  });
+
+  testWidgets('S18 hiển thị nhãn "Theo đơn quét" cho thuốc thêm từ đơn', (tester) async {
+    await _pump(tester, [
+      {..._med('Amoxicillin 500mg', end: _day(7), stock: 2), 'prescription_locked': true},
+      _med('Vitamin C', end: _day(10), stock: 20),
+    ]);
+    await tester.scrollUntilVisible(find.text('Amoxicillin 500mg').hitTestable(), 100);
+    expect(find.text('Theo đơn quét'), findsOneWidget);
+    expect(find.text('Sắp hết'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S18 lọc được thuốc thêm bằng đơn theo từng trạng thái', (tester) async {
+    await _pump(tester, [
+      {..._med('Amoxicillin 500mg', end: _day(7), stock: 2), 'prescription_locked': true},
+      _med('Vitamin C', end: _day(10), stock: 20),
+      {..._med('Paracetamol 500mg', end: _day(-1), stock: 0), 'prescription_locked': true},
+      _med('Omeprazol', end: _day(-2), stock: 0),
+    ]);
+
+    final page = find.byType(Scrollable).first;
+    final chip = find.byKey(const ValueKey('s18-filter-prescription'));
+    await tester.scrollUntilVisible(chip.hitTestable(), 100, scrollable: page);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Amoxicillin 500mg'), findsOneWidget);
+    expect(find.text('Vitamin C'), findsNothing);
+
+    await tester.tap(find.text('Sắp hết').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Amoxicillin 500mg'), findsOneWidget);
+    expect(find.text('Vitamin C'), findsNothing);
+
+    await tester.tap(find.text('Đã kết thúc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paracetamol 500mg'), findsOneWidget);
+    expect(find.text('Omeprazol'), findsNothing);
+
+    // Tắt bộ lọc: hiện lại thuốc nhập tay.
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Omeprazol').hitTestable(), 100, scrollable: page);
+    expect(find.text('Omeprazol'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S18 hiện thông báo và nút "Xem tất cả thuốc" khi lọc theo đơn không có kết quả', (tester) async {
+    await _pump(tester, [
+      _med('Vitamin C', end: _day(10), stock: 20),
+    ]);
+
+    final chip = find.byKey(const ValueKey('s18-filter-prescription'));
+    await tester.scrollUntilVisible(chip.hitTestable(), 100);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chưa có thuốc nào thêm từ đơn.'), findsOneWidget);
+    expect(find.text('Vitamin C'), findsNothing);
+
+    await tester.tap(find.text('Xem tất cả thuốc'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Vitamin C').hitTestable(), 100);
+    expect(find.text('Vitamin C'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

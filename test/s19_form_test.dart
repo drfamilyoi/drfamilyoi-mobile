@@ -110,6 +110,120 @@ void main() {
     expect(find.text('Thêm giờ khác'), findsOneWidget);
   });
 
+  testWidgets('201: thuốc xác nhận từ đơn quét thêm vào tủ không thể sửa được', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_s19({
+      'id': 'p1',
+      'from_cabinet': true,
+      'name': 'Amoxicillin 500mg',
+      'dosage_per_time': '1 viên',
+      'form': 'Viên nén',
+      'duration_days': 7,
+      'schedule_mode': 'MEAL',
+      'alarm_times': ['07:30', '19:00'],
+      'alarm_meals': ['BREAKFAST', 'DINNER'],
+      'stock_quantity': 14,
+      'prescription_locked': true,
+    }));
+    await tester.pump();
+    expect(find.text('Chi tiết thuốc'), findsOneWidget);
+    expect(find.byKey(const ValueKey('s19-prescription-locked')), findsOneWidget);
+    expect(
+      find.text(
+        'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc, nhưng bạn vẫn có thể chỉnh chuông báo thức.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Amoxicillin 500mg'), findsOneWidget);
+    expect(find.text('Theo đơn quét'), findsOneWidget);
+    expect(find.text('Chuông báo thức'), findsOneWidget);
+    expect(find.text('Lưu báo thức'), findsOneWidget);
+    expect(find.text('Lưu thay đổi'), findsNothing);
+    expect(find.byTooltip('Sửa tên thuốc'), findsNothing);
+    expect(find.text('Thêm giờ khác'), findsNothing);
+    expect(find.byKey(const ValueKey('s19-tracking-actions')), findsOneWidget);
+
+    await tester.tap(find.text('07:30 · sau bữa sáng'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsNothing);
+  });
+
+  testWidgets('201: thuốc từ đơn cho phép bật/tắt báo thức và lưu lại', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    String? savedId;
+    bool? savedOfflineAlarm;
+    bool? savedRemindBefore;
+    Object? poppedResult;
+
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            poppedResult = await Navigator.of(context).pushNamed(
+              's19',
+              arguments: {
+                'id': 'p1',
+                'from_cabinet': true,
+                'name': 'Amoxicillin 500mg',
+                'dosage_per_time': '1 viên',
+                'form': 'Viên nén',
+                'duration_days': 7,
+                'schedule_mode': 'MEAL',
+                'alarm_times': ['07:30', '19:00'],
+                'alarm_meals': ['BREAKFAST', 'DINNER'],
+                'stock_quantity': 14,
+                'offline_alarm': true,
+                'remind_before': false,
+                'prescription_locked': true,
+              },
+            );
+          },
+          child: const Text('Mở thuốc'),
+        ),
+      ),
+      routes: {
+        's19': (_) => S19(
+          savePrescriptionAlarm: ({
+            required String id,
+            required bool offlineAlarm,
+            required bool remindBefore,
+          }) async {
+            savedId = id;
+            savedOfflineAlarm = offlineAlarm;
+            savedRemindBefore = remindBefore;
+          },
+        ),
+      },
+    ));
+
+    await tester.tap(find.text('Mở thuốc'));
+    await tester.pumpAndSettle();
+
+    // Bật báo thức sớm 5 phút.
+    await tester.tap(find.text('Báo thức sớm 5 phút'));
+    await tester.pump();
+    // Tắt rồi bật lại chuông báo thức để kiểm tra ẩn/hiện tuỳ chọn báo sớm.
+    await tester.tap(find.text('Chuông báo thức'));
+    await tester.pump();
+    expect(find.text('Báo thức sớm 5 phút'), findsNothing);
+
+    await tester.tap(find.text('Lưu báo thức'));
+    await tester.pumpAndSettle();
+
+    expect(savedId, 'p1');
+    expect(savedOfflineAlarm, isFalse);
+    expect(savedRemindBefore, isTrue);
+    expect(poppedResult, isA<Map<String, dynamic>>());
+    expect((poppedResult as Map<String, dynamic>)['offline_alarm'], isFalse);
+    expect((poppedResult as Map<String, dynamic>)['remind_before'], isTrue);
+  });
+
   group('số ngày uống (DFOI-280)', () {
     String dmy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
     // Ô số ngày là ô duy nhất có hậu tố "ngày"; ô "Hiện có" gợi ý cùng con số (liều × lần × ngày).

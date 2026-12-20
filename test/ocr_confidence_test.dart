@@ -212,25 +212,32 @@ void main() {
       },
     );
 
-    testWidgets('a row fixed and saved on S19 counts as saved, with the same ticked look', (tester) async {
+    testWidgets('a row saved in batch counts as saved, with the ticked look, and cannot be opened on S19', (tester) async {
       await tester.pumpWidget(
         app(
           [_drug('Paracetamol 500mg', dosage: ''), _drug('Vitamin C 500mg', days: 5)],
-          s19Result: {'id': 'p1', 'name': 'Paracetamol 500mg', 'dosage_per_time': '1 viên', 'duration_days': 5},
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Đã chọn 0/2'), findsOneWidget);
-      await tester.tap(find.text('Paracetamol 500mg')); // "Thiếu liều – chạm để bổ sung"
+      await tester.tap(find.text('Paracetamol 500mg')); // cannot open S19 to edit
       await tester.pumpAndSettle();
-      await tester.tap(find.text('lưu S19'));
+      expect(find.text('lưu S19'), findsNothing);
+
+      await tester.dragUntilVisible(find.text('Vitamin C 500mg'), find.byType(ListView), const Offset(0, -100));
       await tester.pumpAndSettle();
+      await tester.tap(find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == 'Chọn Vitamin C 500mg'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xác nhận & lưu (1)'));
+      await tester.pumpAndSettle();
+      await tester.dragUntilVisible(find.text('Đã lưu 1 · Đã chọn 0/1'), find.byType(ListView), const Offset(0, 100));
       expect(find.text('Đã lưu 1 · Đã chọn 0/1'), findsOneWidget);
       expect(find.text('Đã lưu 1/2'), findsOneWidget);
+      await tester.dragUntilVisible(find.byIcon(PhosphorIconsFill.checkSquare), find.byType(ListView), const Offset(0, -100));
       expect(find.byIcon(PhosphorIconsFill.checkSquare), findsOneWidget); // looks like a ticked box
     });
 
-    testWidgets('score follows the dictionary: misread name goes red, "Dùng tên" fixes it', (tester) async {
+    testWidgets('score follows the dictionary: misread name goes red and cannot be edited', (tester) async {
       await tester.pumpWidget(
         app([
           _drug('Amlodipi11e 5mg', days: 10),
@@ -239,13 +246,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Kiểm tra lại tên thuốc'), findsOneWidget);
       expect(find.text('95%'), findsNothing);
-      await tester.ensureVisible(find.text('Dùng tên "Amlodipine"'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Dùng tên "Amlodipine"'));
-      await tester.pumpAndSettle();
-      expect(find.text('Amlodipine'), findsOneWidget);
-      expect(find.textContaining('Kiểm tra lại tên thuốc'), findsNothing);
-      expect(find.text('99%'), findsOneWidget);
+      expect(find.text('Dùng tên "Amlodipine"'), findsNothing);
+      expect(find.text('Amlodipi11e 5mg'), findsOneWidget);
     });
 
     testWidgets('9 viên for a 5-day course at 2 a day: the card says 1 viên short', (tester) async {

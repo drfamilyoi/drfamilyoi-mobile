@@ -1150,6 +1150,7 @@ class _S13State extends State<S13> {
       for (final time in medicine['alarm_times'] as List? ?? const [])
         if (_shortTime(time) case final label when label.isNotEmpty) label,
     ];
+    final fromPrescription = medicine['prescription_locked'] == true;
     return InkWell(
       onTap: _canEdit ? () => _openMed(medicine) : null,
       child: Padding(
@@ -1188,6 +1189,10 @@ class _S13State extends State<S13> {
                         ),
                       ],
                     ),
+                  ],
+                  if (fromPrescription) ...[
+                    const SizedBox(height: 5),
+                    const Tag('Theo đơn quét', bg: T.infoTint, fg: T.infoInk),
                   ],
                 ],
               ),

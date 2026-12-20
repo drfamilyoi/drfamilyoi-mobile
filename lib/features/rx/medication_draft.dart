@@ -189,6 +189,7 @@ class OcrDraft {
       'schedule_mode': 'MEAL',
       'alarm_meals': [for (final m in s.meals) m.code],
       'stock_quantity': stockFor(s.times.length) ?? amount * s.times.length * (days ?? 0),
+      'prescription_locked': true,
     };
   }
 
@@ -213,6 +214,7 @@ class OcrDraft {
       slotMeals: s.meals,
       stockQuantity: quantity != null && !longTerm ? quantity : null,
       patientId: patientId,
+      prescriptionLocked: true,
     );
     return {...asPlan('${row['id']}', t), 'schedule_slots': row['schedule_slots']};
   }
