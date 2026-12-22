@@ -716,6 +716,41 @@ void main() {
     expect(opened, isEmpty);
   });
 
+  testWidgets('203: quét lại thuốc đã khoá giữ nguyên giờ, buổi, liều và số ngày khi mở S19', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final old = {
+      ..._plan('p1', 'Augmentin'), 'prescription_locked': true, 'start_date': DateTime.now(),
+      'doses_per_day': 1, 'alarm_times': ['08:15'], 'alarm_meals': ['BREAKFAST'],
+      'schedule_slots': {'slot': '08:15:00'},
+    };
+    Map<String, dynamic>? opened;
+    await tester.pumpWidget(MaterialApp(
+      onGenerateRoute: (settings) {
+        if (settings.name == 's19') {
+          opened = settings.arguments as Map<String, dynamic>;
+          return MaterialPageRoute<Object?>(settings: settings, builder: (_) => const S19());
+        }
+        return MaterialPageRoute<void>(
+          settings: RouteSettings(name: 's22', arguments: OcrResult(
+            drugs: [_drug('Augmentin', dosage: '2 viên', instructions: 'Ngày 1 lần buổi tối, trước ăn', days: 5)],
+            sourceInfo: '', rawText: '',
+          )),
+          builder: (_) => S22(loadMeds: () async => [old], loadMealTimes: () async => MealTimes.defaults),
+        );
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Augmentin'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('s19-prescription-locked')), findsOneWidget);
+    expect(find.text('08:15 · sau bữa sáng'), findsOneWidget);
+    for (final key in ['dosage_per_time', 'duration_days', 'start_date', 'meal_timing', 'alarm_meals', 'schedule_slots']) {
+      expect(opened![key], old[key], reason: key);
+    }
+  });
+
   test('OcrDraft.asPlan gắn prescription_locked để thuốc vào tủ không thể sửa', () {
     final draft = OcrDraft.of(OcrDrug(
       name: 'Augmentin',

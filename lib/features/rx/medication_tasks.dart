@@ -922,17 +922,18 @@ class MedicationTasks {
   /// Chuông nằm trên máy, lịch nằm trên Supabase. Mở app (đã đăng nhập) thì đối chiếu:
   /// hẹn lại mọi cữ của thuốc đang dùng (cũng là cách nâng chuông hẹn trước bản này lên
   /// chuông hằng ngày), gỡ chuông của thuốc đã xoá/đã hết hạn/của tài khoản khác.
-  static Future<void> resyncAlarms() async {
+  static Future<void> resyncAlarms({String? onlyPlanId}) async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return;
     try {
-      final rows = await _db
+      final query = _db
           .from('medication_plans')
           .select('id, custom_medicine_name, dosage, instructions, stock_quantity, start_date, end_date, remind_before, alarm_enabled, '
               'medication_schedules(id, reminder_time)')
           .eq('patient_id', uid)
           .eq('status', 'ACTIVE')
           .gte('end_date', _date(DateTime.now()));
+      final rows = await (onlyPlanId == null ? query : query.eq('id', onlyPlanId));
 
       // Cữ hôm nay đã uống / bỏ qua đúng ở giờ đang hẹn: hẹn từ ngày mai (dời giờ ăn về sau ở S57
       // không làm chuông reo lại cho liều đã uống).
@@ -975,6 +976,7 @@ class MedicationTasks {
       for (final a in armed) {
         final id = (a['id'] as num).toInt();
         final planId = parsePayload(a['payload']?.toString() ?? '').planId;
+        if (onlyPlanId != null && planId != onlyPlanId) continue;
         // Thuốc tạo lúc offline (planId không phải uuid) chưa có trên server: để nguyên.
         if (_isUuid(planId) && !keep.contains(id)) await _cancelNative(id);
       }
@@ -1654,7 +1656,8 @@ class MedicationTasks {
         stock: (result['stock'] as num?) ?? 0,
       );
     } catch (e) {
-      if (e is PostgrestException && e.message == 'MEDICATION_SCHEDULE_CHANGED') {
+      if (e is PostgrestException &&
+          (e.message == 'MEDICATION_SCHEDULE_CHANGED' || e.message == 'MEAL_SLOT_CONFLICT')) {
         throw const MedicationScheduleChanged();
       }
       if (e is PostgrestException && e.hint == 'PRESCRIPTION_LOCKED') {
@@ -1722,6 +1725,7 @@ class MedicationTasks {
     String scheduleMode = 'CUSTOM',
     int? mealOffsetMinutes,
     List<Meal?>? slotMeals,
+    bool locked = false,
     String? patientId, // chủ nhóm sửa thuốc của thành viên; null = của chính mình
   }) async {
     final meal = scheduleMode == 'MEAL';
@@ -1760,6 +1764,11 @@ class MedicationTasks {
     ], previousSlots: previousSlots, previousStock: previousStock);
     await _clearRefillIfRestocked(id, saved.stock);
     final slots = saved.slots;
+    if (locked && offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {
+      // Trigger có thể giữ liều và ngày khác với bản nháp. Chỉ hẹn theo bản đã lưu.
+      await resyncAlarms(onlyPlanId: id);
+      return {for (final s in slots) s.id: s.time};
+    }
     await _cancelPlan(id);
 
     if (offlineAlarm && armsHere(patientId, _db.auth.currentUser?.id)) {

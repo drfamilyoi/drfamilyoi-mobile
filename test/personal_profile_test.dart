@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Dị ứng, bệnh nền và chỉ số'), findsNothing);
     expect(find.text('Huyết áp, đường huyết'), findsNothing);
     expect(find.text('Liều đã uống, uống trễ, bỏ lỡ'), findsNothing);
-    expect(find.text('Nộp hồ sơ để quản trị viên duyệt.'), findsOneWidget);
+    expect(find.text('Bắt đầu đăng ký làm dược sĩ'), findsOneWidget);
     expect(find.textContaining('UC-'), findsNothing);
   });
 

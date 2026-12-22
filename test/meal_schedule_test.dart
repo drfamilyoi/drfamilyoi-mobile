@@ -28,14 +28,27 @@ void main() {
     expect(mealWindowError(Meal.lunch, '15:30'), isNotNull);
     expect(mealWindowError(Meal.dinner, '15:00'), isNotNull);
     expect(mealWindowError(Meal.dinner, '21:00'), isNull);
-    expect(clampToMeal(Meal.lunch, '15:15'), '15:00');
-    expect(clampToMeal(Meal.breakfast, '00:30'), '04:00');
+    expect(mealSlotTime(Meal.lunch, const MealTimes('07:00', '14:45', '18:30'), 30), '15:00');
+    expect(mealSlotTime(Meal.breakfast, const MealTimes('01:00', '11:30', '18:30'), -30), '04:00');
     // Sau → trước ăn (−60) và không quấn qua nửa đêm.
     expect(shiftInMeal(Meal.breakfast, '07:30', -60), '06:30');
     expect(shiftInMeal(Meal.dinner, '23:50', 60), '23:59');
     // Giờ ăn là mốc: sáng 07:00 → 06:00 thì cữ đã chỉnh 08:15 thành 07:15 (giữ +75 phút).
     final shift = mealShift(Meal.breakfast, MealTimes.defaults, const MealTimes('06:00', '11:30', '18:30'));
     expect(shiftInMeal(Meal.breakfast, '08:15', shift), '07:15');
+  });
+
+  test('203: cữ tự chọn phải đúng phía giờ ăn và không lấn sang buổi khác', () {
+    const t = MealTimes.defaults;
+    const m = Meal.breakfast;
+    expect(mealSlotError(m, '07:00', t, -30), isNotNull);
+    expect(mealSlotError(m, '07:00', t, 30), isNotNull);
+    expect(mealSlotError(m, '07:00', t, 0), isNull);
+    expect(mealSlotError(m, '06:59', t, 30), isNotNull);
+    expect(mealSlotError(m, '07:01', t, -30), isNotNull);
+    expect(adjustedMealSlot(m, '08:15', -60, t, -30), '06:30');
+    expect(adjustedMealSlot(m, '05:30', 60, t, 30), '07:30');
+    expect(adjustedMealSlot(m, '10:00', 120, const MealTimes('09:00', '11:30', '18:30'), 30), '10:00');
   });
 
   group('giờ cữ theo bữa', () {

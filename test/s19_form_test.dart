@@ -46,6 +46,86 @@ void main() {
     expect(find.byType(S19), findsOneWidget);
   });
 
+  testWidgets('203: đổi giờ ăn trong S19 giữ giờ gốc đã dời và lựa chọn trước ăn chưa lưu', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = <http.Request>[];
+    MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((r) async {
+          requests.add(r);
+          return http.Response(jsonEncode({'code': '23514', 'message': 'MEDICATION_SCHEDULE_CHANGED'}), 400,
+              headers: {'content-type': 'application/json'}, request: r);
+        }));
+    addTearDown(() => MedicationTasks.testClient = null);
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      onGenerateRoute: (settings) {
+        if (settings.name == 's57') {
+          return MaterialPageRoute<MealTimeChange>(
+            builder: (context) => Scaffold(body: TextButton(
+              onPressed: () => Navigator.of(context).pop((
+                from: MealTimes.defaults,
+                to: const MealTimes('06:00', '11:30', '18:30'),
+              )),
+              child: const Text('Dời bữa sáng'),
+            )),
+          );
+        }
+        return MaterialPageRoute<void>(
+          settings: RouteSettings(name: 's19', arguments: {
+            'id': 'p1', 'name': 'A', 'duration_days': 7, 'stock_quantity': 10,
+            'dose_locked': true, 'schedule_mode': 'MEAL', 'meal_timing': 'Sau ăn',
+            'alarm_times': ['08:15', '19:00'], 'alarm_meals': ['BREAKFAST', 'DINNER'],
+            'schedule_slots': {'evening': '19:00:00', 'morning': '08:15:00'},
+          }),
+          builder: (_) => S19(loadMealTimes: () async => MealTimes.defaults, check: (_, _) async => const MedicationCheck()),
+        );
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn')));
+    await tester.pumpAndSettle();
+    expect(find.text('06:30 · trước bữa sáng'), findsOneWidget);
+    await tester.tap(find.textContaining('Giờ ăn của bạn:'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dời bữa sáng'));
+    await tester.pumpAndSettle();
+    expect(find.text('05:30 · trước bữa sáng'), findsOneWidget);
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    final data = jsonDecode(requests.single.body);
+    expect(data['p_previous_slots'], {'morning': '07:15:00', 'evening': '19:00:00'});
+    expect(data['p_slots'], [
+      {'id': 'morning', 'time': '05:30', 'meal': 'BREAKFAST'},
+      {'id': 'evening', 'time': '18:00', 'meal': 'DINNER'},
+    ]);
+    expect(find.textContaining('Lịch uống đã thay đổi'), findsOneWidget);
+  });
+
+  testWidgets('203: không chọn trước bữa sáng khi 04:00 đã là đầu khung', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        settings: RouteSettings(name: 's19', arguments: {
+          'id': 'p1', 'name': 'A', 'duration_days': 7, 'dose_locked': true,
+          'schedule_mode': 'MEAL', 'meal_timing': 'Sau ăn',
+          'alarm_times': ['04:30'], 'alarm_meals': ['BREAKFAST'],
+        }),
+        builder: (_) => S19(loadMealTimes: () async => const MealTimes('04:00', '11:30', '18:30')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final before = find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn'));
+    await tester.ensureVisible(before);
+    await tester.pumpAndSettle();
+    await tester.tap(before);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cữ sáng phải trước giờ ăn 04:00'), findsOneWidget);
+    expect(find.text('04:30 · sau bữa sáng'), findsOneWidget);
+  });
+
   group('resizeTimes', () {
     List<String> resize(List<String> t, int n) => S19Times.resize(t, n);
 
