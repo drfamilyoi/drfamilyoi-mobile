@@ -46,6 +46,86 @@ void main() {
     expect(find.byType(S19), findsOneWidget);
   });
 
+  testWidgets('203: đổi giờ ăn trong S19 giữ giờ gốc đã dời và lựa chọn trước ăn chưa lưu', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = <http.Request>[];
+    MedicationTasks.testClient = SupabaseClient('https://example.test', 'key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((r) async {
+          requests.add(r);
+          return http.Response(jsonEncode({'code': '23514', 'message': 'MEDICATION_SCHEDULE_CHANGED'}), 400,
+              headers: {'content-type': 'application/json'}, request: r);
+        }));
+    addTearDown(() => MedicationTasks.testClient = null);
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      onGenerateRoute: (settings) {
+        if (settings.name == 's57') {
+          return MaterialPageRoute<MealTimeChange>(
+            builder: (context) => Scaffold(body: TextButton(
+              onPressed: () => Navigator.of(context).pop((
+                from: MealTimes.defaults,
+                to: const MealTimes('06:00', '11:30', '18:30'),
+              )),
+              child: const Text('Dời bữa sáng'),
+            )),
+          );
+        }
+        return MaterialPageRoute<void>(
+          settings: RouteSettings(name: 's19', arguments: {
+            'id': 'p1', 'name': 'A', 'duration_days': 7, 'stock_quantity': 10,
+            'dose_locked': true, 'schedule_mode': 'MEAL', 'meal_timing': 'Sau ăn',
+            'alarm_times': ['08:15', '19:00'], 'alarm_meals': ['BREAKFAST', 'DINNER'],
+            'schedule_slots': {'evening': '19:00:00', 'morning': '08:15:00'},
+          }),
+          builder: (_) => S19(loadMealTimes: () async => MealTimes.defaults, check: (_, _) async => const MedicationCheck()),
+        );
+      },
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn')));
+    await tester.pumpAndSettle();
+    expect(find.text('06:30 · trước bữa sáng'), findsOneWidget);
+    await tester.tap(find.textContaining('Giờ ăn của bạn:'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dời bữa sáng'));
+    await tester.pumpAndSettle();
+    expect(find.text('05:30 · trước bữa sáng'), findsOneWidget);
+    await tester.tap(find.text('Lưu thay đổi'));
+    await tester.pumpAndSettle();
+    final data = jsonDecode(requests.single.body);
+    expect(data['p_previous_slots'], {'morning': '07:15:00', 'evening': '19:00:00'});
+    expect(data['p_slots'], [
+      {'id': 'morning', 'time': '05:30', 'meal': 'BREAKFAST'},
+      {'id': 'evening', 'time': '18:00', 'meal': 'DINNER'},
+    ]);
+    expect(find.textContaining('Lịch uống đã thay đổi'), findsOneWidget);
+  });
+
+  testWidgets('203: không chọn trước bữa sáng khi 04:00 đã là đầu khung', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      scaffoldMessengerKey: scaffoldMessengerKey,
+      onGenerateRoute: (_) => MaterialPageRoute<void>(
+        settings: RouteSettings(name: 's19', arguments: {
+          'id': 'p1', 'name': 'A', 'duration_days': 7, 'dose_locked': true,
+          'schedule_mode': 'MEAL', 'meal_timing': 'Sau ăn',
+          'alarm_times': ['04:30'], 'alarm_meals': ['BREAKFAST'],
+        }),
+        builder: (_) => S19(loadMealTimes: () async => const MealTimes('04:00', '11:30', '18:30')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final before = find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn'));
+    await tester.ensureVisible(before);
+    await tester.pumpAndSettle();
+    await tester.tap(before);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cữ sáng phải trước giờ ăn 04:00'), findsOneWidget);
+    expect(find.text('04:30 · sau bữa sáng'), findsOneWidget);
+  });
+
   group('resizeTimes', () {
     List<String> resize(List<String> t, int n) => S19Times.resize(t, n);
 
@@ -97,6 +177,28 @@ void main() {
     expect(find.byType(TimePickerDialog), findsOneWidget);
   });
 
+  testWidgets('202: thuốc theo toa theo bữa — giữ số buổi, chọn trước/sau ăn, giờ từng buổi đổi được', (tester) async {
+    tester.view.physicalSize = const Size(1080, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_s19({
+      'id': 'p1', 'name': 'Augmentin', 'dosage_per_time': '1', 'form': 'Viên nén', 'duration_days': 7,
+      'meal_timing': 'Sau ăn', 'schedule_mode': 'MEAL', 'dose_locked': true,
+      'alarm_times': ['07:45', '12:00', '19:00'], 'alarm_meals': ['BREAKFAST', 'LUNCH', 'DINNER'],
+    }));
+    await tester.pump();
+    expect(find.text('Giờ tự chọn'), findsNothing);
+    // Giờ đã lưu của buổi sáng giữ nguyên, không tính lại từ giờ ăn.
+    expect(find.text('07:45 · sau bữa sáng'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn')));
+    await tester.pump();
+    expect(find.text('06:45 · trước bữa sáng'), findsOneWidget);
+    expect(find.text('11:00 · trước bữa trưa'), findsOneWidget);
+    await tester.tap(find.text('18:00 · trước bữa tối'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+  });
+
   testWidgets('184: thuốc tự thêm không bị khoá', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 1;
@@ -110,7 +212,7 @@ void main() {
     expect(find.text('Thêm giờ khác'), findsOneWidget);
   });
 
-  testWidgets('201: thuốc xác nhận từ đơn quét thêm vào tủ không thể sửa được', (tester) async {
+  testWidgets('201/202: thuốc từ đơn quét — thông tin khoá, giờ từng buổi và trước/sau ăn vẫn đổi được', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -132,22 +234,29 @@ void main() {
     expect(find.byKey(const ValueKey('s19-prescription-locked')), findsOneWidget);
     expect(
       find.text(
-        'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc, nhưng bạn vẫn có thể chỉnh chuông báo thức.',
+        'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc. '
+        'Bạn vẫn chọn được uống trước hay sau ăn, giờ của từng buổi và chuông báo thức.',
       ),
       findsOneWidget,
     );
     expect(find.text('Amoxicillin 500mg'), findsOneWidget);
     expect(find.text('Theo đơn quét'), findsOneWidget);
     expect(find.text('Chuông báo thức'), findsOneWidget);
-    expect(find.text('Lưu báo thức'), findsOneWidget);
+    expect(find.text('Lưu'), findsOneWidget);
     expect(find.text('Lưu thay đổi'), findsNothing);
+    expect(find.text('Giờ tự chọn'), findsNothing);
     expect(find.byTooltip('Sửa tên thuốc'), findsNothing);
     expect(find.text('Thêm giờ khác'), findsNothing);
     expect(find.byKey(const ValueKey('s19-tracking-actions')), findsOneWidget);
 
-    await tester.tap(find.text('07:30 · sau bữa sáng'));
+    // 202: trước ăn dời cả hai buổi 1 tiếng; chạm một buổi mở bộ chọn giờ.
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('s19-rx-meal-timing')), matching: find.text('Trước ăn')));
+    await tester.pump();
+    expect(find.text('06:30 · trước bữa sáng'), findsOneWidget);
+    expect(find.text('18:00 · trước bữa tối'), findsOneWidget);
+    await tester.tap(find.text('06:30 · trước bữa sáng'));
     await tester.pumpAndSettle();
-    expect(find.byType(TimePickerDialog), findsNothing);
+    expect(find.byType(TimePickerDialog), findsOneWidget);
   });
 
   testWidgets('201: thuốc từ đơn cho phép bật/tắt báo thức và lưu lại', (tester) async {
@@ -213,7 +322,7 @@ void main() {
     await tester.pump();
     expect(find.text('Báo thức sớm 5 phút'), findsNothing);
 
-    await tester.tap(find.text('Lưu báo thức'));
+    await tester.tap(find.text('Lưu'));
     await tester.pumpAndSettle();
 
     expect(savedId, 'p1');

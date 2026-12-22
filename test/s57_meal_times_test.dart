@@ -46,6 +46,15 @@ void main() {
     expect(find.text('Đã cập nhật giờ ăn · 2 lịch đổi theo'), findsOneWidget);
   });
 
+  testWidgets('203: giờ ăn không còn chỗ cho cữ uống thì báo lỗi và cho chỉnh lại', (tester) async {
+    await tester.pumpWidget(_s57(MealTimes.defaults, [], save: (_) async => throw const MealTimeConflict()));
+    await tester.pump();
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể xếp giờ uống'), findsOneWidget);
+    expect(find.text('Giờ ăn của bạn'), findsOneWidget);
+  });
+
   testWidgets('mất mạng: báo lỗi, màn vẫn mở', (tester) async {
     await tester.pumpWidget(_s57(MealTimes.defaults, [], save: (_) async => throw Exception('offline')));
     await tester.pump();

@@ -150,6 +150,8 @@ class OcrDraft {
 
   String? error(MealTimes t) {
     final s = slots(t);
+    final timingError = mealScheduleError(s, t, mealOffsetFor(mealTiming) ?? 0);
+    if (timingError != null) return timingError;
     final amount = dose?.amount;
     return medicationError(
       name: name,
