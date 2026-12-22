@@ -165,6 +165,7 @@ class _PersonalProfileViewState extends State<PersonalProfileView>
             _group([
               _row(PhosphorIconsRegular.heartbeat, 'Hồ sơ sức khoẻ', () => go(context, 's09')),
               _row(PhosphorIconsRegular.chartLineUp, 'Chỉ số sức khoẻ', () => go(context, 's40')),
+              _row(PhosphorIconsRegular.forkKnife, 'Giờ ăn', () => go(context, 's57')),
               _row(PhosphorIconsRegular.clockCounterClockwise, 'Nhật ký uống thuốc', () => go(context, 's49')),
               _row(PhosphorIconsRegular.chatCircleText, 'Lịch sử chat AI', () => go(context, 's50'), last: true),
             ]),

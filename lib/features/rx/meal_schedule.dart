@@ -88,6 +88,38 @@ String mealSlotTime(Meal meal, MealTimes times, int offset) => _hhmm(_minutes(ti
   return (times: [for (final m in sorted) mealSlotTime(m, times, offset)], meals: sorted);
 }
 
+/// Thuốc theo toa (184): giờ từng cữ chỉnh được nhưng phải nằm trong buổi của nó — sáng 04:00–10:00,
+/// trưa sau 10:00 tới 15:00, tối sau 15:00 tới 23:59. Các khung không chồng nhau nên cữ không trùng
+/// giờ hay đổi chỗ. ponytail: chỉ app kiểm, máy chủ không kiểm khung.
+const _mealLatest = {Meal.breakfast: 10 * 60, Meal.lunch: 15 * 60, Meal.dinner: 24 * 60 - 1};
+
+({int from, int to}) _window(Meal m) =>
+    (from: m == Meal.breakfast ? 4 * 60 : _mealLatest[Meal.values[m.index - 1]]! + 1, to: _mealLatest[m]!);
+
+/// Giờ gợi ý kéo vào khung của buổi (giờ ăn trưa 14:45 + 30 → 15:00).
+String clampToMeal(Meal m, String hhmm) {
+  final w = _window(m);
+  return _hhmm(_minutes(hhmm).clamp(w.from, w.to));
+}
+
+/// Null = giờ hợp lệ cho buổi đó.
+String? mealWindowError(Meal m, String hhmm) {
+  final w = _window(m), t = _minutes(hhmm);
+  if (t >= w.from && t <= w.to) return null;
+  return m == Meal.breakfast
+      ? 'Cữ sáng phải trong khoảng ${_hhmm(w.from)}–${_hhmm(w.to)}.'
+      : 'Cữ ${m.noun} phải sau ${_hhmm(w.from - 1)} và không muộn hơn ${_hhmm(w.to)}.';
+}
+
+/// Dời giờ theo số phút (đổi trước ăn ↔ sau ăn), vẫn trong khung của buổi.
+String shiftInMeal(Meal m, String hhmm, int minutes) {
+  final w = _window(m);
+  return _hhmm((_minutes(hhmm) + minutes).clamp(w.from, w.to)); // clamp trước khi quấn qua nửa đêm
+}
+
+/// Giờ ăn của bữa [m] dời bao nhiêu phút từ [from] sang [to] — cữ đã chỉnh dời cùng khoảng (202).
+int mealShift(Meal m, MealTimes from, MealTimes to) => _minutes(to.of(m)) - _minutes(from.of(m));
+
 /// Cùng luật với set_meal_times (081): 01:00–23:00 để giờ ăn ± 30 không vắt qua nửa đêm, đúng thứ
 /// tự và cách nhau ≥ 90 phút để các cữ không đổi chỗ cho nhau.
 String? validateMealTimes(MealTimes t) {

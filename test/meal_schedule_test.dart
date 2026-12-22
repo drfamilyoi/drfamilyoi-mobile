@@ -20,6 +20,24 @@ void main() {
     });
   });
 
+  test('thuốc theo toa: khung giờ từng buổi', () {
+    expect(mealWindowError(Meal.breakfast, '10:00'), isNull);
+    expect(mealWindowError(Meal.breakfast, '10:01'), isNotNull);
+    expect(mealWindowError(Meal.lunch, '10:00'), isNotNull); // của buổi sáng
+    expect(mealWindowError(Meal.lunch, '15:00'), isNull);
+    expect(mealWindowError(Meal.lunch, '15:30'), isNotNull);
+    expect(mealWindowError(Meal.dinner, '15:00'), isNotNull);
+    expect(mealWindowError(Meal.dinner, '21:00'), isNull);
+    expect(clampToMeal(Meal.lunch, '15:15'), '15:00');
+    expect(clampToMeal(Meal.breakfast, '00:30'), '04:00');
+    // Sau → trước ăn (−60) và không quấn qua nửa đêm.
+    expect(shiftInMeal(Meal.breakfast, '07:30', -60), '06:30');
+    expect(shiftInMeal(Meal.dinner, '23:50', 60), '23:59');
+    // Giờ ăn là mốc: sáng 07:00 → 06:00 thì cữ đã chỉnh 08:15 thành 07:15 (giữ +75 phút).
+    final shift = mealShift(Meal.breakfast, MealTimes.defaults, const MealTimes('06:00', '11:30', '18:30'));
+    expect(shiftInMeal(Meal.breakfast, '08:15', shift), '07:15');
+  });
+
   group('giờ cữ theo bữa', () {
     test('sau ăn +30, trước ăn −30, trong khi ăn đúng giờ ăn', () {
       expect(mealSlotTime(Meal.breakfast, MealTimes.defaults, 30), '07:30');

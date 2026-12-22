@@ -874,7 +874,30 @@ class _S19State extends State<S19> {
   String? _ownerAvatarUrl;
   String? _ownerRelationship;
   List<MedicationOwner> _owners = const [];
-  ({List<String> times, List<Meal> meals}) get _mealSlots => S19Times.mealSlots(_meals, _mealTimes, _mealOffset);
+  /// Giờ người dùng chọn cho từng buổi. Buổi chưa chọn = giờ ăn ± độ lệch (giờ ăn là mốc), kéo vào khung buổi.
+  /// Đổi giờ ăn ở S57 thì máy chủ dời cả cữ đã chọn cùng một khoảng (202).
+  final Map<Meal, String> _slotTimes = {};
+  bool _mealTimesLoaded = false;
+
+  ({List<String> times, List<Meal> meals}) get _mealSlots {
+    final s = S19Times.mealSlots(_meals, _mealTimes, _mealOffset);
+    return (times: [for (var i = 0; i < s.meals.length; i++) _slotTimes[s.meals[i]] ?? clampToMeal(s.meals[i], s.times[i])],
+        meals: s.meals);
+  }
+
+  Future<void> _editMealTime(Meal m, String current) async {
+    final p = current.split(':');
+    final t = await showTimePicker(
+        context: context, initialTime: TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])));
+    if (t == null) return;
+    final value = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final error = mealWindowError(m, value);
+    if (error != null) {
+      toast(error, error: true);
+      return;
+    }
+    setState(() => _slotTimes[m] = value);
+  }
 
   @override
   void initState() {
@@ -889,7 +912,19 @@ class _S19State extends State<S19> {
     if (load == null) return;
     try {
       final t = await load();
-      if (mounted && read == _mealRead) setState(() => _mealTimes = t);
+      if (mounted && read == _mealRead) {
+        setState(() {
+          // Giờ ăn đổi giữa chừng (S57 mở từ đây): cữ đã chỉnh dời cùng khoảng, như máy chủ đã dời.
+          // Lần đọc đầu thì không — giờ đã lưu vốn tính theo giờ ăn thật, không phải giờ mặc định.
+          if (_mealTimesLoaded) {
+            for (final m in _slotTimes.keys.toList()) {
+              _slotTimes[m] = shiftInMeal(m, _slotTimes[m]!, mealShift(m, _mealTimes, t));
+            }
+          }
+          _mealTimes = t;
+          _mealTimesLoaded = true;
+        });
+      }
     } catch (_) {}
   }
 
@@ -954,6 +989,15 @@ class _S19State extends State<S19> {
   }
 
   void _setMealTiming(String v) {
+    // Đổi trước ↔ sau ăn: dời giờ đã chọn của từng buổi theo độ lệch mới.
+    final offset = mealOffsetFor(v);
+    if (_mealMode && offset != null) {
+      final shift = offset - _mealOffset;
+      final current = _mealSlots;
+      for (var i = 0; i < current.meals.length; i++) {
+        _slotTimes[current.meals[i]] = shiftInMeal(current.meals[i], current.times[i], shift);
+      }
+    }
     setState(() => _selectedMeal = v);
     // Trước khi ngủ / không phụ thuộc bữa ăn: không có bữa nào để bám theo.
     if (_mealMode && mealOffsetFor(v) == null) {
@@ -968,6 +1012,48 @@ class _S19State extends State<S19> {
 
   Widget _lock(Widget child) => _locked ? IgnorePointer(child: Opacity(opacity: 0.55, child: child)) : child;
 
+  /// Giờ từng buổi theo bữa: giờ ăn là mốc, chạm để đổi trong khung buổi (S19 thường và thuốc theo toa).
+  List<Widget> _mealSlotRows(({List<String> times, List<Meal> meals}) slots, String relation) => [
+      for (var i = 0; i < slots.times.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+          color: T.shell,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(T.cardRadius), side: const BorderSide(color: T.line)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(T.cardRadius),
+            // Giờ ăn là mốc gợi ý; giờ cụ thể của từng buổi chỉnh được trong khung buổi.
+            onTap: () => _editMealTime(slots.meals[i], slots.times[i]),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(children: [
+                Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: Slot.of(slots.times[i]).color, shape: BoxShape.circle)),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text('${slots.times[i]} · $relation bữa ${slots.meals[i].noun}',
+                        style: serif(17, weight: FontWeight.w600))),
+                const PhosphorIcon(PhosphorIconsRegular.pencilSimple, size: 20, color: T.ink),
+              ]),
+            ),
+          ),
+        )),
+      Text('Chạm để đổi giờ: sáng 04:00–10:00, trưa đến 15:00, tối sau 15:00.', style: serif(14, color: T.n700)),
+      ];
+
+  /// Thuốc theo toa: số buổi theo đơn, người dùng chỉ chọn uống trước hay sau bữa ăn.
+  List<Widget> _rxMealTiming() => [
+        Text('Uống trước hay sau ăn', style: serif(16, weight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Segmented(const ['Trước ăn', 'Sau ăn'],
+            key: const ValueKey('s19-rx-meal-timing'),
+            selected: const ['Trước ăn', 'Sau ăn'].indexOf(_selectedMeal),
+            onTap: (i) => _setMealTiming(i == 0 ? 'Trước ăn' : 'Sau ăn')),
+      ];
+
   List<Widget> _mealSection() {
     final slots = _mealSlots;
     final relation = switch (_mealOffset) { < 0 => 'trước', 0 => 'trong', _ => 'sau' };
@@ -980,23 +1066,7 @@ class _S19State extends State<S19> {
       const SizedBox(height: 16),
       Text('Giờ đã chọn', style: serif(16, weight: FontWeight.w600)),
       const SizedBox(height: 8),
-      for (var i = 0; i < slots.times.length; i++)
-        Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-              color: T.shell, borderRadius: BorderRadius.circular(T.cardRadius), border: Border.all(color: T.line)),
-          child: Row(children: [
-            Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: Slot.of(slots.times[i]).color, shape: BoxShape.circle)),
-            const SizedBox(width: 10),
-            Expanded(
-                child: Text('${slots.times[i]} · $relation bữa ${slots.meals[i].noun}',
-                    style: serif(17, weight: FontWeight.w600))),
-          ]),
-        ),
+      ..._mealSlotRows(slots, relation),
       // Giờ ăn của thành viên do chính họ đổi: S57 chỉ sửa giờ ăn của người đang đăng nhập.
       if (_ownerId != null)
         Padding(
@@ -1247,6 +1317,14 @@ class _S19State extends State<S19> {
       } else {
         _mealMode = mealOffsetFor(_selectedMeal) != null && doses <= Meal.values.length;
         _meals = defaultMeals(doses).toSet();
+      }
+      if (_mealMode) {
+        // Giờ đã lưu của từng buổi là giờ người dùng chọn: không tính lại từ giờ ăn.
+        final times = a['alarm_times'] as List? ?? const [], codes = a['alarm_meals'] as List? ?? const [];
+        for (var i = 0; i < times.length && i < codes.length; i++) {
+          final m = Meal.fromCode(codes[i]?.toString());
+          if (m != null) _slotTimes[m] = MedicationTasks.hhmm('${times[i]}');
+        }
       }
       if (_mealMode) {
         doses = _meals.length;
@@ -1567,6 +1645,45 @@ class _S19State extends State<S19> {
           _durationDays ?? MedicationTasks.maxDurationDays,
           longTerm: _longTerm,
         );
+        final slots = _mealMode ? _mealSlots : null;
+        if (slots != null) {
+          // 202: giờ từng buổi + trước/sau ăn lưu qua save_medication_schedule; máy chủ giữ nguyên tên,
+          // liều, tồn kho, ngày và số buổi của đơn quét (trigger 201).
+          final saved = await MedicationTasks.updateMedication(
+            previousSlots: _originalSlots ?? const {},
+            id: id,
+            name: name,
+            form: _selectedForm,
+            dosagePerTime: Dosage(amount, _unit, _selectedForm).perTime,
+            dosesPerDay: slots.times.length,
+            alarmTimes: slots.times,
+            durationDays: _durationDays ?? 0,
+            mealTiming: _selectedMeal,
+            remindBefore: remindBefore,
+            offlineAlarm: offlineAlarm,
+            stockQuantity: stock,
+            previousStock: plan['stock_quantity'] as num?,
+            startDate: _startDate,
+            longTerm: _longTerm,
+            commercialDrugId: _drugId,
+            scheduleMode: 'MEAL',
+            mealOffsetMinutes: _mealOffset,
+            slotMeals: slots.meals,
+            patientId: _ownerId,
+          );
+          if (!mounted) return;
+          toast('Đã cập nhật giờ uống.');
+          _leave({
+            ...plan,
+            'offline_alarm': offlineAlarm,
+            'remind_before': remindBefore,
+            'meal_timing': _selectedMeal,
+            'alarm_times': [...slots.times],
+            'alarm_meals': [for (final m in slots.meals) m.code],
+            'schedule_slots': saved,
+          });
+          return;
+        }
         await MedicationTasks.updatePrescriptionAlarm(
           id: id,
           name: name,
@@ -1671,7 +1788,7 @@ class _S19State extends State<S19> {
                 height: 52,
                 child: Center(child: CircularProgressIndicator()),
               )
-            : PrimaryButton('Lưu báo thức', onTap: () => _saveLockedAlarm(plan)),
+            : PrimaryButton(_mealMode ? 'Lưu' : 'Lưu báo thức', onTap: () => _saveLockedAlarm(plan)),
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1697,7 +1814,8 @@ class _S19State extends State<S19> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc, nhưng bạn vẫn có thể chỉnh chuông báo thức.',
+                      'Thuốc được xác nhận từ đơn thuốc đã quét nên không thể chỉnh sửa thông tin thuốc. '
+                      'Bạn vẫn chọn được uống trước hay sau ăn, giờ của từng buổi và chuông báo thức.',
                       style: serif(14, color: T.infoInk, height: 1.45),
                     ),
                   ),
@@ -1733,32 +1851,9 @@ class _S19State extends State<S19> {
           Text('Giờ uống', style: serif(T.sectionSize, weight: FontWeight.w600)),
           const SizedBox(height: 10),
           if (slots != null) ...[
-            for (var i = 0; i < slots.times.length; i++)
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: T.shell,
-                  borderRadius: BorderRadius.circular(T.cardRadius),
-                  border: Border.all(color: T.line),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(color: Slot.of(slots.times[i]).color, shape: BoxShape.circle),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${slots.times[i]} · $relation bữa ${slots.meals[i].noun}',
-                        style: serif(17, weight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            // Giờ ăn là mốc; giờ từng buổi và trước/sau ăn chỉnh được, số buổi giữ theo đơn (202).
+            if (mealOffsetFor(_selectedMeal) != null) ...[..._rxMealTiming(), const SizedBox(height: 12)],
+            ..._mealSlotRows(slots, relation),
           ] else ...[
             for (final t in _alarmTimes)
               Container(
@@ -1972,7 +2067,7 @@ class _S19State extends State<S19> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
                   'Thuốc theo toa, liều đã được dược sĩ xác nhận: liều, số lần mỗi ngày và số ngày không sửa được. '
-                  'Bạn vẫn đổi được giờ uống, chuông và số thuốc còn lại.',
+                  'Bạn vẫn chọn được trước hay sau ăn, giờ của từng buổi, chuông và số thuốc còn lại.',
                   style: serif(14, color: T.green, height: 1.45)),
             ),
           _lock(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2012,11 +2107,12 @@ class _S19State extends State<S19> {
             ),
           ])),
           const SizedBox(height: 16),
-          _lock(_S19Field(
-            'Hướng dẫn dùng',
-            child: dropdown<String>(S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
-                S19.mealOptions, (v) => _setMealTiming(v)),
-          )),
+          if (_locked && _mealMode) ..._rxMealTiming() else
+            _lock(_S19Field(
+              'Hướng dẫn dùng',
+              child: dropdown<String>(S19.mealOptions.contains(_selectedMeal) ? _selectedMeal : S19.mealOptions.first,
+                  S19.mealOptions, (v) => _setMealTiming(v)),
+            )),
           const SizedBox(height: 24),
           stockField,
           if (_stockCtrl.text.trim().isEmpty)
@@ -2027,9 +2123,12 @@ class _S19State extends State<S19> {
           Text('Giờ uống', style: serif(T.sectionSize, weight: FontWeight.w600)),
           const SizedBox(height: 12),
           // 081: theo bữa ăn là mặc định; giờ tự chọn cho thuốc có giờ riêng.
-          Segmented(const ['Theo bữa ăn', 'Giờ tự chọn'],
-              selected: _mealMode ? 0 : 1, onTap: (i) => _setMealMode(i == 0)),
-          const SizedBox(height: 12),
+          // Thuốc theo toa giữ lịch theo bữa của đơn: không chuyển sang giờ tự chọn.
+          if (!(_locked && _mealMode)) ...[
+            Segmented(const ['Theo bữa ăn', 'Giờ tự chọn'],
+                selected: _mealMode ? 0 : 1, onTap: (i) => _setMealMode(i == 0)),
+            const SizedBox(height: 12),
+          ],
           if (_mealMode) ..._mealSection() else ...[
           for (var i = 0; i < _alarmTimes.length; i++)
             Padding(
@@ -2346,7 +2445,8 @@ class _S57State extends State<S57> {
           child: Row(children: [
             Expanded(
               child: Text(
-                'Đổi giờ ăn sẽ cập nhật lịch nhắc theo bữa. Các giờ tự chọn giữ nguyên.',
+                'Giờ ăn là mốc cho lịch nhắc theo bữa. Đổi giờ ăn thì giờ uống từng buổi dời theo cùng một khoảng, '
+                'kể cả buổi bạn đã chỉnh xa giờ ăn. Các giờ tự chọn giữ nguyên.',
                 style: serif(T.bodySize, color: T.ink, height: 1.5),
               ),
             ),

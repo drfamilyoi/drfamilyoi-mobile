@@ -103,6 +103,7 @@ void main() {
     expect(find.text('Hồ sơ cá nhân của bạn'), findsOneWidget);
     expect(find.text('Hồ sơ sức khoẻ'), findsOneWidget);
     expect(find.text('Chỉ số sức khoẻ'), findsOneWidget);
+    expect(find.text('Giờ ăn'), findsOneWidget);
     expect(find.text('Nhật ký uống thuốc'), findsOneWidget);
     expect(find.text('Dị ứng, bệnh nền và chỉ số'), findsNothing);
     expect(find.text('Huyết áp, đường huyết'), findsNothing);
